@@ -29,3 +29,11 @@ Vendor-neutral entrypoint for AI agents working on `copytrade`.
 
 - `.agents/skills/hourly-review/SKILL.md` — Scheduled hourly check (Dry-Run / Tahap A default).
 - `.agents/skills/close-trade-eval/SKILL.md` — Archive closed trades, record `R-multiple`, and append lessons.
+
+## VPS & Live MCP Reference (Non-Secret)
+
+- **SSH Access (from Mac):** `ubuntu@129.226.82.76` (Tencent Cloud Lighthouse Singapore, key `~/.ssh/id_ed25519` via macOS Keychain).
+- **PM2 Services:** `copytrade-backend` (`:3001`) and `copytrade-mcp` (`127.0.0.1:3005`, `DRY_RUN=true`).
+- **HTTPS Endpoint (Nginx + Certbot):** `https://129-226-82-76.sslip.io/mcp` (health: `/mcp/health`).
+- **Token Location (Zero-Read):** `~/copytrade/mcp/.env` (VPS) & `../personal-vault/secrets/copytrade-mcp-token.secret` (Mac, gitignored).
+- **Bybit Note:** Singapore is listed as an Excluded Jurisdiction in Bybit ToS — do not rely on `129.226.82.76` for Bybit Real trading keys.
