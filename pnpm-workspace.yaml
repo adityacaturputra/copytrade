@@ -3,3 +3,4 @@ packages:
   - "client/proxy"
   - "server"
   - "shared"
+  - "mcp"

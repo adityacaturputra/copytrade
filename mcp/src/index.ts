@@ -1,159 +1,358 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import dotenv from "dotenv";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
-import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened } from "./guardrails.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { loadLiveBriefingSnapshot, loadPositionDetail } from "./data";
+import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened, type Side } from "./guardrails";
 import {
   appendLessonLearned,
   archiveClosedTrade,
   readMemorySnapshot,
   resolveMemoryDir,
   upsertPositionPlan,
-} from "./memory.js";
+} from "./memory";
 
-const memoryDir = resolveMemoryDir();
-const backendBaseUrl = (process.env.COPYTRADE_BACKEND_URL ?? "http://localhost:3001").replace(/\/$/, "");
-
-async function fetchBackendJson(pathname: string): Promise<unknown> {
-  const res = await fetch(`${backendBaseUrl}${pathname}`, {
-    headers: { Accept: "application/json" },
-  });
-  if (!res.ok) {
-    throw new Error(`Backend ${pathname} returned HTTP ${res.status}`);
+// Load repo root .env without overriding existing process env vars
+for (const envCandidate of [
+  path.resolve(__dirname, "..", "..", ".env"),
+  path.resolve(__dirname, "..", ".env"),
+]) {
+  if (fs.existsSync(envCandidate)) {
+    dotenv.config({ path: envCandidate, override: false });
   }
-  return res.json();
 }
 
-const server = new McpServer({
-  name: "copytrade-mcp",
-  version: "0.1.0",
-});
+const memoryDir = resolveMemoryDir();
 
-server.tool(
-  "get_hourly_briefing",
-  "Coarse-grained briefing combining memory/*.md, kill switch status, and (when backend is reachable) drafts/logs/risk settings.",
+const TOOL_DEFINITIONS = [
   {
-    includeBackend: z.boolean().optional().default(true),
+    name: "get_hourly_briefing",
+    description:
+      "Coarse-grained briefing combining memory/*.md, kill switch status, effective RiskSettings (global -> account -> source_chat), PortfolioContext, open/closed positions, Discord/Telegram signals, and pending drafts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        accountId: { type: "string" },
+        channelId: { type: "string" },
+        includeLive: { type: "boolean", default: true },
+        signalLimit: { type: "number", minimum: 1, maximum: 30, default: 15 },
+        logLimit: { type: "number", minimum: 1, maximum: 30, default: 15 },
+      },
+    },
   },
-  async ({ includeBackend }) => {
-    const memory = readMemorySnapshot(memoryDir);
-    const paused = isTradingPaused(memoryDir);
+  {
+    name: "get_position_detail",
+    description: "Get live DB detail for a specific position alongside its memory/plans/<position_id>.md file.",
+    inputSchema: {
+      type: "object",
+      required: ["positionId"],
+      properties: {
+        positionId: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "upsert_position_plan",
+    description: "Create or update memory/plans/<position_id>.md (enforces Counter-Thesis requirement).",
+    inputSchema: {
+      type: "object",
+      required: ["positionId", "content"],
+      properties: {
+        positionId: { type: "string" },
+        content: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "archive_closed_trade",
+    description: "Archive a closed plan into memory/journal/YYYY-MM/<YYYY-MM-DD>-<position_id>.md.",
+    inputSchema: {
+      type: "object",
+      required: ["positionId", "closedDate", "evaluationMarkdown"],
+      properties: {
+        positionId: { type: "string" },
+        closedDate: { type: "string", description: "YYYY-MM-DD" },
+        evaluationMarkdown: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "append_lesson_learned",
+    description: "Append one concise rule row to memory/lessons-learned.md.",
+    inputSchema: {
+      type: "object",
+      required: ["date", "tag", "rootCause", "rule"],
+      properties: {
+        date: { type: "string", description: "YYYY-MM-DD" },
+        tag: { type: "string" },
+        rootCause: { type: "string" },
+        rule: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "check_guardrail_sl_update",
+    description: "Deterministic validation before tightening/updating Stop Loss (refuses widening SL away from entry).",
+    inputSchema: {
+      type: "object",
+      required: ["side", "entryPrice", "currentSl", "newSl"],
+      properties: {
+        side: { type: "string", enum: ["LONG", "SHORT"] },
+        entryPrice: { type: "number" },
+        currentSl: { type: ["number", "null"] },
+        newSl: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "check_guardrail_open_order",
+    description:
+      "Deterministic validation before opening a new trade (requires SL, checks maxPositions & maxRiskPerTradePercent).",
+    inputSchema: {
+      type: "object",
+      required: ["openPositionsCount", "maxPositions", "estimatedRiskPercent", "maxRiskPerTradePercent"],
+      properties: {
+        stopLoss: { type: ["number", "null"] },
+        openPositionsCount: { type: "number" },
+        maxPositions: { type: "number" },
+        estimatedRiskPercent: { type: "number" },
+        maxRiskPerTradePercent: { type: "number" },
+      },
+    },
+  },
+] as const;
 
-    let backend: Record<string, unknown> | null = null;
-    if (includeBackend) {
-      try {
-        const [drafts, logs] = await Promise.all([
-          fetchBackendJson("/api/drafts?status=pending"),
-          fetchBackendJson("/api/logs?limit=15"),
-        ]);
-        backend = { drafts, logs };
-      } catch (err) {
-        backend = {
-          reachable: false,
-          note: err instanceof Error ? err.message : String(err),
-        };
+function textResult(data: unknown) {
+  return {
+    content: [
+      {
+        type: "text" as const,
+        text: typeof data === "string" ? data : JSON.stringify(data, null, 2),
+      },
+    ],
+  };
+}
+
+function asString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new Error(`Invalid or missing string parameter: ${field}`);
+  }
+  return value.trim();
+}
+
+function asNumber(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`Invalid or missing numeric parameter: ${field}`);
+  }
+  return value;
+}
+
+function createMcpServer(): Server {
+  const server = new Server(
+    { name: "copytrade-mcp", version: "0.2.0" },
+    { capabilities: { tools: {} } },
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: TOOL_DEFINITIONS.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+    })),
+  }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const name = request.params.name;
+    const args = (request.params.arguments ?? {}) as Record<string, unknown>;
+
+    switch (name) {
+      case "get_hourly_briefing": {
+        const memory = readMemorySnapshot(memoryDir);
+        const paused = isTradingPaused(memoryDir);
+        const includeLive = args.includeLive !== false;
+        const live = includeLive
+          ? await loadLiveBriefingSnapshot({
+              accountId: typeof args.accountId === "string" ? args.accountId : undefined,
+              channelId: typeof args.channelId === "string" ? args.channelId : undefined,
+              signalLimit: typeof args.signalLimit === "number" ? args.signalLimit : 15,
+              logLimit: typeof args.logLimit === "number" ? args.logLimit : 15,
+            })
+          : null;
+        return textResult({ paused, dryRun: isDryRun(), memory, live });
+      }
+
+      case "get_position_detail": {
+        const positionId = asString(args.positionId, "positionId");
+        const memory = readMemorySnapshot(memoryDir);
+        const live = await loadPositionDetail(positionId);
+        return textResult({
+          positionId,
+          live,
+          planMarkdown: memory.activePlans[positionId] ?? null,
+        });
+      }
+
+      case "upsert_position_plan": {
+        if (isTradingPaused(memoryDir)) return textResult("PAUSED");
+        const positionId = asString(args.positionId, "positionId");
+        const content = asString(args.content, "content");
+        return textResult({ success: true, ...upsertPositionPlan(memoryDir, positionId, content) });
+      }
+
+      case "archive_closed_trade": {
+        const positionId = asString(args.positionId, "positionId");
+        const closedDate = asString(args.closedDate, "closedDate");
+        const evaluationMarkdown = asString(args.evaluationMarkdown, "evaluationMarkdown");
+        return textResult({
+          success: true,
+          ...archiveClosedTrade({ memoryDir, positionId, closedDate, evaluationMarkdown }),
+        });
+      }
+
+      case "append_lesson_learned": {
+        const date = asString(args.date, "date");
+        const tag = asString(args.tag, "tag");
+        const rootCause = asString(args.rootCause, "rootCause");
+        const rule = asString(args.rule, "rule");
+        return textResult({
+          success: true,
+          ...appendLessonLearned({ memoryDir, date, tag, rootCause, rule }),
+        });
+      }
+
+      case "check_guardrail_sl_update": {
+        const sideRaw = asString(args.side, "side");
+        if (sideRaw !== "LONG" && sideRaw !== "SHORT") {
+          throw new Error("side must be LONG or SHORT");
+        }
+        const entryPrice = asNumber(args.entryPrice, "entryPrice");
+        const currentSl = args.currentSl === null ? null : asNumber(args.currentSl, "currentSl");
+        const newSl = asNumber(args.newSl, "newSl");
+        return textResult({
+          dryRun: isDryRun(),
+          ...validateSlNotWidened({ side: sideRaw as Side, entryPrice, currentSl, newSl }),
+        });
+      }
+
+      case "check_guardrail_open_order": {
+        const stopLoss =
+          args.stopLoss === undefined || args.stopLoss === null
+            ? null
+            : asNumber(args.stopLoss, "stopLoss");
+        return textResult({
+          dryRun: isDryRun(),
+          ...validateOpenOrder({
+            memoryDir,
+            stopLoss,
+            openPositionsCount: asNumber(args.openPositionsCount, "openPositionsCount"),
+            maxPositions: asNumber(args.maxPositions, "maxPositions"),
+            estimatedRiskPercent: asNumber(args.estimatedRiskPercent, "estimatedRiskPercent"),
+            maxRiskPerTradePercent: asNumber(args.maxRiskPerTradePercent, "maxRiskPerTradePercent"),
+          }),
+        });
+      }
+
+      default:
+        throw new Error(`Unknown tool: ${name}`);
+    }
+  });
+
+  return server;
+}
+
+function verifyBearerToken(req: http.IncomingMessage, expectedToken: string): boolean {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return false;
+  return header.slice("Bearer ".length).trim() === expectedToken;
+}
+
+async function startStdio(): Promise<void> {
+  const server = createMcpServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
+
+async function startHttp(): Promise<void> {
+  const port = Number(process.env.MCP_PORT ?? process.env.PORT ?? 3005);
+  const host = process.env.MCP_HOST ?? "127.0.0.1";
+  const bearerToken = process.env.COPYTRADE_MCP_TOKEN?.trim() || "";
+
+  if (!bearerToken) {
+    throw new Error(
+      "COPYTRADE_MCP_TOKEN is required when MCP_TRANSPORT=http. Refusing to start an unauthenticated HTTP MCP server.",
+    );
+  }
+
+  const httpServer = http.createServer(async (req, res) => {
+    const url = req.url?.split("?")[0] ?? "/";
+
+    if (url === "/health" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          status: "ok",
+          service: "copytrade-mcp",
+          dryRun: isDryRun(),
+          paused: isTradingPaused(memoryDir),
+        }),
+      );
+      return;
+    }
+
+    if (url !== "/mcp") {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Not found" }));
+      return;
+    }
+
+    if (!verifyBearerToken(req, bearerToken)) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
+      return;
+    }
+
+    try {
+      const server = createMcpServer();
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      });
+      res.on("close", () => {
+        void transport.close();
+        void server.close();
+      });
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            error: err instanceof Error ? err.message : "Internal MCP server error",
+          }),
+        );
       }
     }
+  });
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              paused,
-              dryRun: isDryRun(),
-              memory,
-              backend,
-              todoWireDirectShared: [
-                "RiskConfig (global → account → source_chat) via shared/src/lib/risk/index.ts",
-                "DiscordSourceProvider.fetchMessages via shared/src/lib/source/discord/index.ts",
-                "PortfolioContext & open positions via shared/src/lib/exchange/ExchangeFactory.ts",
-              ],
-            },
-            null,
-            2,
-          ),
-        },
-      ],
-    };
-  },
-);
+  httpServer.listen(port, host, () => {
+    console.log(`[copytrade-mcp] HTTP listening on http://${host}:${port}/mcp (dryRun=${isDryRun()})`);
+  });
+}
 
-server.tool(
-  "upsert_position_plan",
-  "Create or update memory/plans/<position_id>.md (enforces Counter-Thesis requirement).",
-  {
-    positionId: z.string().min(1),
-    content: z.string().min(1),
-  },
-  async ({ positionId, content }) => {
-    if (isTradingPaused(memoryDir)) {
-      return { content: [{ type: "text", text: "PAUSED" }] };
-    }
-    const result = upsertPositionPlan(memoryDir, positionId, content);
-    return { content: [{ type: "text", text: JSON.stringify({ success: true, ...result }) }] };
-  },
-);
+async function main(): Promise<void> {
+  const mode = (process.env.MCP_TRANSPORT ?? "stdio").toLowerCase();
+  if (mode === "http") {
+    await startHttp();
+    return;
+  }
+  await startStdio();
+}
 
-server.tool(
-  "archive_closed_trade",
-  "Archive a closed plan into memory/journal/YYYY-MM/<YYYY-MM-DD>-<position_id>.md.",
-  {
-    positionId: z.string().min(1),
-    closedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    evaluationMarkdown: z.string().min(1),
-  },
-  async ({ positionId, closedDate, evaluationMarkdown }) => {
-    const result = archiveClosedTrade({ memoryDir, positionId, closedDate, evaluationMarkdown });
-    return { content: [{ type: "text", text: JSON.stringify({ success: true, ...result }) }] };
-  },
-);
-
-server.tool(
-  "append_lesson_learned",
-  "Append one concise rule row to memory/lessons-learned.md.",
-  {
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    tag: z.string().min(1),
-    rootCause: z.string().min(1),
-    rule: z.string().min(1),
-  },
-  async ({ date, tag, rootCause, rule }) => {
-    const result = appendLessonLearned({ memoryDir, date, tag, rootCause, rule });
-    return { content: [{ type: "text", text: JSON.stringify({ success: true, ...result }) }] };
-  },
-);
-
-server.tool(
-  "check_guardrail_sl_update",
-  "Deterministic validation before tightening/updating Stop Loss (refuses widening SL away from entry).",
-  {
-    side: z.enum(["LONG", "SHORT"]),
-    entryPrice: z.number().positive(),
-    currentSl: z.number().positive().nullable(),
-    newSl: z.number().positive(),
-  },
-  async (params) => {
-    const result = validateSlNotWidened(params);
-    return { content: [{ type: "text", text: JSON.stringify({ dryRun: isDryRun(), ...result }) }] };
-  },
-);
-
-server.tool(
-  "check_guardrail_open_order",
-  "Deterministic validation before opening a new trade (requires SL, checks maxPositions & maxRiskPerTradePercent).",
-  {
-    stopLoss: z.number().positive().nullable().optional(),
-    openPositionsCount: z.number().int().min(0),
-    maxPositions: z.number().int().min(0),
-    estimatedRiskPercent: z.number().min(0),
-    maxRiskPerTradePercent: z.number().positive(),
-  },
-  async (params) => {
-    const result = validateOpenOrder({ memoryDir, ...params });
-    return { content: [{ type: "text", text: JSON.stringify({ dryRun: isDryRun(), ...result }) }] };
-  },
-);
-
-const transport = new StdioServerTransport();
-await server.connect(transport);
+main().catch((err) => {
+  console.error("[copytrade-mcp] Fatal:", err);
+  process.exit(1);
+});

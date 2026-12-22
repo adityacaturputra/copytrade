@@ -136,6 +136,28 @@ importers:
         specifier: ^1.18.1
         version: 1.18.1
 
+  mcp:
+    dependencies:
+      '@copytrade/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.12.0
+        version: 1.29.0(zod@3.25.76)
+      dotenv:
+        specifier: ^17.3.1
+        version: 17.4.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.17
+      tsx:
+        specifier: ^4.19.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   server:
     dependencies:
       '@anthropic-ai/sdk':
