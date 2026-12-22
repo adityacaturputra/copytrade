@@ -238,7 +238,7 @@ function createMcpServer(): Server {
               logLimit: typeof args.logLimit === "number" ? args.logLimit : 15,
             })
           : null;
-        return textResult({ paused, dryRun: isDryRun(), memory, live });
+        return textResult({ paused, dryRun: isDryRun(), demoOnly: !isAllowRealAccounts(), memory, live });
       }
 
       case "get_position_detail": {
