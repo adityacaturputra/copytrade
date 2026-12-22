@@ -6,6 +6,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { executeClosePosition, executePlaceOrder, executeUpdateSlTp, isAllowRealAccounts } from "./actions";
 import { loadLiveBriefingSnapshot, loadPositionDetail } from "./data";
 import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened, type Side } from "./guardrails";
 import {
@@ -121,6 +122,61 @@ const TOOL_DEFINITIONS = [
         maxPositions: { type: "number" },
         estimatedRiskPercent: { type: "number" },
         maxRiskPerTradePercent: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "place_order",
+    description:
+      "Open a new MARKET or LIMIT order with mandatory physical Stop Loss. Protected by DEMO_ONLY lock (refuses Real accounts unless ALLOW_REAL_ACCOUNTS=true), PAUSE kill switch, and DRY_RUN mode.",
+    inputSchema: {
+      type: "object",
+      required: ["accountId", "symbol", "side", "type", "quantity", "stopLossPrice"],
+      properties: {
+        accountId: { type: "string" },
+        symbol: { type: "string" },
+        side: { type: "string", enum: ["BUY", "SELL"] },
+        type: { type: "string", enum: ["MARKET", "LIMIT"] },
+        quantity: { type: "number" },
+        price: { type: "number" },
+        leverage: { type: "number" },
+        stopLossPrice: { type: "number" },
+        takeProfitPrice: { type: "number" },
+        estimatedRiskPercent: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "update_sl_tp",
+    description:
+      "Update/tighten Stop Loss and optional Take Profit on an open position. Refuses widening SL away from entry and enforces DEMO_ONLY lock.",
+    inputSchema: {
+      type: "object",
+      required: ["accountId", "symbol", "positionSide", "entryPrice", "currentSl", "newSl", "quantity"],
+      properties: {
+        accountId: { type: "string" },
+        symbol: { type: "string" },
+        positionSide: { type: "string", enum: ["LONG", "SHORT"] },
+        entryPrice: { type: "number" },
+        currentSl: { type: ["number", "null"] },
+        newSl: { type: "number" },
+        newTp: { type: "number" },
+        quantity: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "close_position",
+    description:
+      "Close an open position (full or partial) with mandatory reason. Enforces DEMO_ONLY lock, PAUSE kill switch, and DRY_RUN mode.",
+    inputSchema: {
+      type: "object",
+      required: ["accountId", "symbol", "reason"],
+      properties: {
+        accountId: { type: "string" },
+        symbol: { type: "string" },
+        reason: { type: "string" },
+        quantity: { type: "number" },
       },
     },
   },
@@ -256,6 +312,58 @@ function createMcpServer(): Server {
         });
       }
 
+      case "place_order": {
+        const sideRaw = asString(args.side, "side");
+        const typeRaw = asString(args.type, "type");
+        if (sideRaw !== "BUY" && sideRaw !== "SELL") throw new Error("side must be BUY or SELL");
+        if (typeRaw !== "MARKET" && typeRaw !== "LIMIT") throw new Error("type must be MARKET or LIMIT");
+        return textResult(
+          await executePlaceOrder(memoryDir, {
+            accountId: asString(args.accountId, "accountId"),
+            symbol: asString(args.symbol, "symbol"),
+            side: sideRaw,
+            type: typeRaw,
+            quantity: asNumber(args.quantity, "quantity"),
+            price: typeof args.price === "number" ? args.price : undefined,
+            leverage: typeof args.leverage === "number" ? args.leverage : undefined,
+            stopLossPrice: asNumber(args.stopLossPrice, "stopLossPrice"),
+            takeProfitPrice: typeof args.takeProfitPrice === "number" ? args.takeProfitPrice : undefined,
+            estimatedRiskPercent:
+              typeof args.estimatedRiskPercent === "number" ? args.estimatedRiskPercent : undefined,
+          }),
+        );
+      }
+
+      case "update_sl_tp": {
+        const posSideRaw = asString(args.positionSide, "positionSide");
+        if (posSideRaw !== "LONG" && posSideRaw !== "SHORT") {
+          throw new Error("positionSide must be LONG or SHORT");
+        }
+        return textResult(
+          await executeUpdateSlTp(memoryDir, {
+            accountId: asString(args.accountId, "accountId"),
+            symbol: asString(args.symbol, "symbol"),
+            positionSide: posSideRaw as Side,
+            entryPrice: asNumber(args.entryPrice, "entryPrice"),
+            currentSl: args.currentSl === null ? null : asNumber(args.currentSl, "currentSl"),
+            newSl: asNumber(args.newSl, "newSl"),
+            newTp: typeof args.newTp === "number" ? args.newTp : undefined,
+            quantity: asNumber(args.quantity, "quantity"),
+          }),
+        );
+      }
+
+      case "close_position": {
+        return textResult(
+          await executeClosePosition(memoryDir, {
+            accountId: asString(args.accountId, "accountId"),
+            symbol: asString(args.symbol, "symbol"),
+            reason: asString(args.reason, "reason"),
+            quantity: typeof args.quantity === "number" ? args.quantity : undefined,
+          }),
+        );
+      }
+
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
@@ -297,6 +405,7 @@ async function startHttp(): Promise<void> {
           status: "ok",
           service: "copytrade-mcp",
           dryRun: isDryRun(),
+          demoOnly: !isAllowRealAccounts(),
           paused: isTradingPaused(memoryDir),
         }),
       );

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { isDemoAccountRecord } from "./actions";
 import { buildPortfolioContext } from "./data";
 import { validateOpenOrder, validateSlNotWidened } from "./guardrails";
 import { upsertPositionPlan } from "./memory";
@@ -117,5 +118,13 @@ describe("copytrade-mcp guardrails", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it("identifies Demo vs Real accounts for the DEMO_ONLY safety lock", () => {
+    expect(isDemoAccountRecord({ name: "Cryptocium - Bybit - Demo", simulated: false })).toBe(true);
+    expect(isDemoAccountRecord({ name: "Paper Account", simulated: true })).toBe(true);
+    expect(isDemoAccountRecord({ name: "Bybit Testnet", simulated: false })).toBe(true);
+    expect(isDemoAccountRecord({ name: "Cryptocium - Bybit - Real", simulated: false })).toBe(false);
+    expect(isDemoAccountRecord({ name: "Main Live", simulated: false })).toBe(false);
   });
 });
