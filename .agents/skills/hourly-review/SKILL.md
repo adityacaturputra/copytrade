@@ -20,10 +20,14 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
    - If an MCP tool `copytrade/get_hourly_briefing` is directly available, call it.
    - Otherwise, if running in Remote cloud with `$COPYTRADE_MCP_TOKEN` injected via Network Secrets, call `POST https://129-226-82-76.sslip.io/mcp` (`tools/call` → `get_hourly_briefing`, headers `Authorization: Bearer $COPYTRADE_MCP_TOKEN`, `Content-Type: application/json`, `Accept: application/json, text/event-stream`). **Never print or log the token.**
 
-3. **Apply NO-OP Rule:**
-   - If there is no new market/position data (or MCP is not yet connected), no newly closed trade, and no material change required to any active plan:
+3. **Apply NO-OP Rule (Anti-Overtrading, Not Blind):**
+   - If there is no new market/position data, no newly closed trade, and no material change required to any active plan:
      - **Do NOT modify any file or create a commit.**
-     - Output exactly one line: `NO-OP`.
+     - Output a concise **2-line telemetry + If–Then plan** (no essays):
+       ```text
+       NO-OP | open=<n> closed24h=<n> drafts=<n> latestSignal=<iso|none> | dryRun=<bool> demoOnly=<bool> paused=<bool> | reason=<1-line factual reason>
+       NEXT: <concrete If-Then trigger to watch on the next H1/H4 close, e.g. new valid Discord signal / POI sweep / BEP or invalidation level>
+       ```
 
 4. **Update Plans (Only on Real Change):**
    - For each new open position or material plan revision, create/update `memory/plans/<position_id>.md`:
