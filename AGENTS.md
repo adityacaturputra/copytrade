@@ -24,6 +24,7 @@ Vendor-neutral entrypoint for AI agents working on `copytrade`.
    - Never remove or widen an existing Stop Loss away from entry.
    - Every active position plan in `memory/plans/<position_id>.md` must include a 1-line `Counter-Thesis`.
    - Keep `memory/lessons-learned.md` concise (≤ 20 active rules).
+   - Keep `memory/watchlist.md` focused (≤ 3 active candidates, each with TTL expiry).
 
 ## Active Skills
 

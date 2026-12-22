@@ -16,6 +16,7 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
 2. **Load Context:**
    - Read `memory/trading-style.md`.
    - Read `memory/lessons-learned.md`.
+   - Read `memory/watchlist.md` (pre-trade candidates waiting for confirmation; max 3 active items with TTL).
    - List and read active files in `memory/plans/` (ignore `.gitkeep`).
    - If an MCP tool `copytrade/get_hourly_briefing` is directly available, call it.
    - Otherwise, if running in Remote cloud with `$COPYTRADE_MCP_TOKEN` injected via Network Secrets, call `POST https://129-226-82-76.sslip.io/mcp` (`tools/call` → `get_hourly_briefing`, headers `Authorization: Bearer $COPYTRADE_MCP_TOKEN`, `Content-Type: application/json`, `Accept: application/json, text/event-stream`). **Never print or log the token.**
@@ -29,10 +30,14 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
        NEXT: <concrete If-Then trigger to watch on the next H1/H4 close, e.g. new valid Discord signal / POI sweep / BEP or invalidation level>
        ```
 
-4. **Update Plans (Only on Real Change):**
-   - For each new open position or material plan revision, create/update `memory/plans/<position_id>.md`:
-     - Required fields: Symbol/Side, Opened (WIB), Entry/Size/Leverage, current SL/TP, Entry Thesis (1–2 sentences), **`Counter-Thesis (Risiko Gagal)`** (1 sentence), BEP/tighten trigger, Invalidation, and a timestamped revision log entry.
-   - Never suggest removing Stop Loss or widening SL away from entry.
+4. **Update Watchlist / Plans (Only on Real Change):**
+   - **Pre-trade candidates (`memory/watchlist.md`):**
+     - Add/update a row (max **3 active items**) only when a real new Discord/DraftTrade candidate appears, a waiting phase progresses (e.g. *waiting IDM sweep* → *swept, waiting H1 close*), or an item expires/invalidates.
+     - Always include `If–Then Trigger`, `Invalidation`, and `Expire (WIB)` (TTL 4–6h). Remove expired/invalidated items.
+   - **Active positions (`memory/plans/<position_id>.md`):**
+     - For each new open position or material plan revision, create/update `memory/plans/<position_id>.md`:
+       - Required fields: Symbol/Side, Opened (WIB), Entry/Size/Leverage, current SL/TP, Entry Thesis (1–2 sentences), **`Counter-Thesis (Risiko Gagal)`** (1 sentence), BEP/tighten trigger, Invalidation, and a timestamped revision log entry.
+     - Never suggest removing Stop Loss or widening SL away from entry.
    - For newly closed positions, follow `.agents/skills/close-trade-eval/SKILL.md`.
 
 5. **Guardrails:**
