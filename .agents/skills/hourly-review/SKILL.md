@@ -17,7 +17,8 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
    - Read `memory/trading-style.md`.
    - Read `memory/lessons-learned.md`.
    - List and read active files in `memory/plans/` (ignore `.gitkeep`).
-   - If an MCP endpoint is configured and reachable (see `.mcp/servers.example.json`), call `get_hourly_briefing` to fetch live account balance, `PortfolioContext`, open/recent closed positions, and candle snapshots.
+   - If an MCP tool `copytrade/get_hourly_briefing` is directly available, call it.
+   - Otherwise, if running in Remote cloud with `$COPYTRADE_MCP_TOKEN` injected via Network Secrets, call `POST https://129-226-82-76.sslip.io/mcp` (`tools/call` → `get_hourly_briefing`, headers `Authorization: Bearer $COPYTRADE_MCP_TOKEN`, `Content-Type: application/json`, `Accept: application/json, text/event-stream`). **Never print or log the token.**
 
 3. **Apply NO-OP Rule:**
    - If there is no new market/position data (or MCP is not yet connected), no newly closed trade, and no material change required to any active plan:
