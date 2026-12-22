@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "copytrade": {
+      "url": "${COPYTRADE_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${COPYTRADE_MCP_TOKEN}"
+      },
+      "env": {
+        "COPYTRADE_ACCOUNT_PROFILE": "paper",
+        "DRY_RUN": "true"
+      }
+    }
+  }
+}
