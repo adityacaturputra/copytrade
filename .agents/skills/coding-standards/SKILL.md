@@ -14,7 +14,7 @@ Always consult [`.ai/RULES.md`](../../../.ai/RULES.md) alongside this skill when
    - `pnpm --filter @copytrade/shared build` (if `shared/` changed)
    - `pnpm --filter @copytrade/mcp build` (if `mcp/` changed)
    - `pnpm vitest run mcp/src/guardrails.test.ts` (or relevant test suite)
-4. **Zero Secret Leaks:** Never log tokens, API keys, refresh tokens, `exchangeData`, or `.env` values. Use MongoDB projections (`{ token: 0, credentials: 0, exchangeData: 0 }`) before returning records to AI tools.
+4. **Zero Secret Leaks:** Never log tokens, API keys, refresh tokens, `exchangeData`, `sourceData`, or `.env` values. Always include MongoDB projections `{ sourceData: 0, exchangeData: 0, token: 0, credentials: 0 }` before inspecting or returning `Account` records.
 5. **No Auto-Commit / No Auto-Push:** Leave code edits unstaged/uncommitted unless the user explicitly asks to commit or push.
 
 ## Known Technical Gotchas (Compound Engineering)
