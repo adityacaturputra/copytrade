@@ -207,7 +207,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "get_macro_context",
     description:
-      "Fetch lightweight macro risk filter: Crypto Fear & Greed Index (Alternative.me) plus Bybit public Funding Rate, Open Interest, 24h change, and crowding hint.",
+      "Fetch macro risk filter: Crypto Fear & Greed Index (Alternative.me), Bybit public Funding Rate / OI / 24h change, High-Impact USD Economic Calendar (ForexFactory weekly JSON with eventRisk flag), and Top 5 Crypto Headlines (Cointelegraph RSS).",
     inputSchema: {
       type: "object",
       properties: {

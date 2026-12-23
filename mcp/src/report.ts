@@ -58,6 +58,22 @@ export interface ReportPayload {
       crowdingHint?: string;
       openInterestValueUsd?: number;
     }>;
+    economicCalendar?: {
+      eventRisk?: string;
+      upcomingHighImpactUsd?: Array<{
+        title: string;
+        date: string;
+        hoursAway?: number;
+        forecast?: string;
+        previous?: string;
+      }>;
+    };
+    cryptoNews?: Array<{
+      title: string;
+      source?: string;
+      url?: string;
+      publishedAt?: string | null;
+    }>;
   };
   markets: Array<{
     symbol: string;
@@ -206,6 +222,29 @@ export function renderDailyReportHtml(data: ReportPayload): string {
   const fg = data.macro?.fearAndGreed;
   const fgColor =
     (fg?.value ?? 50) <= 25 ? "#ef4444" : (fg?.value ?? 50) >= 75 ? "#22c55e" : "#f59e0b";
+  const cal = data.macro?.economicCalendar;
+  const eventRisk = cal?.eventRisk ?? "UNKNOWN";
+  const calRows = (cal?.upcomingHighImpactUsd ?? [])
+    .slice(0, 6)
+    .map(
+      (e) => `<tr>
+        <td class="muted nowrap">${esc(fmtWibTime(e.date, true))} WIB</td>
+        <td><b>${esc(e.title)}</b></td>
+        <td class="muted nowrap">${e.hoursAway != null ? `${e.hoursAway >= 0 ? "+" : ""}${e.hoursAway}j` : "—"}</td>
+        <td class="muted nowrap">${esc(e.forecast || "—")} / ${esc(e.previous || "—")}</td>
+      </tr>`,
+    )
+    .join("");
+  const newsItems = (data.macro?.cryptoNews ?? [])
+    .slice(0, 5)
+    .map(
+      (n) => `<li><span class="muted nowrap">${esc(fmtWibTime(n.publishedAt, true))} WIB</span> — ${
+        n.url
+          ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:none">${esc(n.title)}</a>`
+          : esc(n.title)
+      }</li>`,
+    )
+    .join("");
 
   const marketCards = data.markets
     .map((m, idx) => {
@@ -370,6 +409,7 @@ export function renderDailyReportHtml(data: ReportPayload): string {
         <div class="chk">${data.sessionActive ? "✅" : "⏳"} Sesi London–NY (14:00–23:00 WIB)</div>
         <div class="chk">${totalOpenPos > 0 ? "✅" : "⏳"} Posisi Aktif: ${totalOpenPos}</div>
         <div class="chk">${(fg?.value ?? 50) <= 20 ? "⚠️" : "✅"} Macro Sentiment: ${esc(fg?.classification ?? "—")} (${esc(fg?.value ?? "—")})</div>
+        <div class="chk">${eventRisk === "HIGH_IMPACT_SOON" ? "⚠️" : "✅"} Event Risk USD: ${esc(eventRisk)}</div>
         <div class="chk">✅ Hard Guardrail: SL Fisik Wajib · Max Lev ${esc(data.riskConfig?.maxLeverage ?? "—")}x</div>
       </div>
     </section>
@@ -387,6 +427,20 @@ export function renderDailyReportHtml(data: ReportPayload): string {
       <section class="card">
         <h2>Active Position Plans (<code>memory/plans/</code>)</h2>
         ${plansHtml}
+      </section>
+    </div>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Kalender Ekonomi USD (High Impact) <span class="badge ${eventRisk === "HIGH_IMPACT_SOON" ? "badge-red" : "badge-green"}">${esc(eventRisk)}</span></h2>
+        <table>
+          <thead><tr><th>Waktu (WIB)</th><th>Event</th><th>In</th><th>Fcst / Prev</th></tr></thead>
+          <tbody>${calRows || `<tr><td colspan="4" class="muted">Tidak ada event High-Impact USD dalam 72 jam ke depan.</td></tr>`}</tbody>
+        </table>
+      </section>
+      <section class="card">
+        <h2>Top 5 Crypto News (Cointelegraph)</h2>
+        ${newsItems ? `<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:6px">${newsItems}</ul>` : `<p class="muted">Belum ada berita tersedia.</p>`}
       </section>
     </div>
 
