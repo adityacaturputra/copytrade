@@ -5,6 +5,7 @@ import {
 } from "@copytrade/shared/lib/exchange/ExchangeFactory";
 import type { ExchangeClient } from "@copytrade/shared/lib/exchange/types";
 import { resolveEffectiveRiskConfig } from "@copytrade/shared/lib/risk/index";
+import { calculateRisk } from "@copytrade/shared/lib/risk/calc";
 import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened, type Side } from "./guardrails";
 
 export function isAllowRealAccounts(): boolean {
@@ -370,5 +371,66 @@ export async function executeCancelOrder(
     symbol: params.symbol,
     orderId: params.orderId,
     reason: params.reason ?? "Cancelled by agent",
+  };
+}
+
+export async function calculatePositionSize(params: {
+  accountId: string;
+  symbol: string;
+  entryPrice: number;
+  stopLossPrice: number;
+}): Promise<Record<string, unknown>> {
+  const symbol = params.symbol.trim().toUpperCase();
+  const ctx = await resolveDemoExchangeClient(params.accountId);
+  const [balance, riskConfig, specs] = await Promise.all([
+    ctx.exchange.getAccountInfo(),
+    resolveEffectiveRiskConfig({ accountId: params.accountId }),
+    ctx.exchange.getInstrumentSpecs(symbol),
+  ]);
+
+  const effectiveBalance = balance.availableBalance > 0 ? balance.availableBalance : balance.totalBalance;
+  const calc = calculateRisk({
+    accountBalance: effectiveBalance,
+    riskPerTradePercent: riskConfig.riskPerTradePercent,
+    entryPrice: params.entryPrice,
+    stopLossPrice: params.stopLossPrice,
+    minLeverage: riskConfig.minLeverage,
+    maxLeverage: riskConfig.maxLeverage,
+  });
+
+  // Floor quantity to exchange lotSz so we never overshoot risk or violate step size
+  const lotSz = specs.lotSz > 0 ? specs.lotSz : 0.001;
+  const flooredQty = Math.floor(calc.quantity / lotSz) * lotSz;
+  const roundedQty = Number(flooredQty.toFixed(Math.max(0, specs.qtyDecimals ?? 6)));
+  const meetsMinOrder = roundedQty >= (specs.minSz || 0);
+  const estimatedRiskUsdt = Math.abs(params.entryPrice - params.stopLossPrice) * roundedQty;
+
+  return {
+    accountId: params.accountId,
+    accountName: ctx.accountName,
+    symbol,
+    isDemo: ctx.isDemo,
+    effectiveBalanceUsed: effectiveBalance,
+    riskPerTradePercent: riskConfig.riskPerTradePercent,
+    entryPrice: params.entryPrice,
+    stopLossPrice: params.stopLossPrice,
+    rawQuantity: calc.quantity,
+    quantity: roundedQty,
+    leverage: calc.leverage,
+    marginUsdt: Math.round(calc.marginUsdt * 100) / 100,
+    notionalSizeUsdt: Math.round(calc.notionalSize * 100) / 100,
+    slDistancePercent: Math.round(calc.slDistancePercent * 10000) / 100,
+    estimatedRiskUsdt: Math.round(estimatedRiskUsdt * 100) / 100,
+    instrumentSpecs: {
+      lotSz: specs.lotSz,
+      minSz: specs.minSz,
+      minNotional: specs.minNotional ?? null,
+      tickSz: specs.tickSz,
+      maxLeverage: specs.maxLeverage ?? null,
+    },
+    meetsMinOrder,
+    note: meetsMinOrder
+      ? "Ready for place_order (verify macro & SMC/SNR checklist first)."
+      : `Calculated quantity (${roundedQty}) is below exchange minSz (${specs.minSz}). Skip trade or adjust balance/SL distance.`,
   };
 }

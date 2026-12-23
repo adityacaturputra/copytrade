@@ -7,6 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
+  calculatePositionSize,
   executeCancelOrder,
   executeClosePosition,
   executePlaceOrder,
@@ -253,6 +254,21 @@ const TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: "calculate_position_size",
+    description:
+      "Deterministic position sizing using @copytrade/shared calculateRisk(), live effective RiskSettings, Demo exchange balance, and exchange lotSz/minSz specs.",
+    inputSchema: {
+      type: "object",
+      required: ["accountId", "symbol", "entryPrice", "stopLossPrice"],
+      properties: {
+        accountId: { type: "string" },
+        symbol: { type: "string" },
+        entryPrice: { type: "number" },
+        stopLossPrice: { type: "number" },
+      },
+    },
+  },
 ] as const;
 
 function textResult(data: unknown) {
@@ -473,6 +489,17 @@ function createMcpServer(): Server {
             symbol: asString(args.symbol, "symbol"),
             orderId: asString(args.orderId, "orderId"),
             reason: typeof args.reason === "string" ? args.reason : undefined,
+          }),
+        );
+      }
+
+      case "calculate_position_size": {
+        return textResult(
+          await calculatePositionSize({
+            accountId: asString(args.accountId, "accountId"),
+            symbol: asString(args.symbol, "symbol"),
+            entryPrice: asNumber(args.entryPrice, "entryPrice"),
+            stopLossPrice: asNumber(args.stopLossPrice, "stopLossPrice"),
           }),
         );
       }
