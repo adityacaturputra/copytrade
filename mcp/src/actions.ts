@@ -252,3 +252,78 @@ export async function executeClosePosition(
     reason: params.reason,
   };
 }
+
+export async function loadAccountBalance(accountId: string): Promise<Record<string, unknown>> {
+  const ctx = await resolveDemoExchangeClient(accountId);
+  const [balance, openPositions] = await Promise.all([
+    ctx.exchange.getAccountInfo(),
+    ctx.exchange.getOpenPositions(),
+  ]);
+  return {
+    accountId,
+    accountName: ctx.accountName,
+    provider: ctx.provider,
+    isDemo: ctx.isDemo,
+    balance,
+    openPositionsCount: openPositions.length,
+    openPositions,
+  };
+}
+
+export async function loadOpenOrders(
+  accountId: string,
+  symbol?: string,
+): Promise<Record<string, unknown>> {
+  const ctx = await resolveDemoExchangeClient(accountId);
+  const [openOrders, algoOrders] = await Promise.all([
+    ctx.exchange.getOpenOrders(symbol),
+    ctx.exchange.getAlgoOrders(symbol),
+  ]);
+  return {
+    accountId,
+    accountName: ctx.accountName,
+    provider: ctx.provider,
+    isDemo: ctx.isDemo,
+    symbol: symbol ?? "ALL",
+    openOrders,
+    algoOrders,
+  };
+}
+
+export async function executeCancelOrder(
+  memoryDir: string,
+  params: {
+    accountId: string;
+    symbol: string;
+    orderId: string;
+    reason?: string;
+  },
+): Promise<Record<string, unknown>> {
+  if (isTradingPaused(memoryDir)) {
+    return { success: false, blocked: true, reason: "PAUSED: Kill switch is active." };
+  }
+  const ctx = await resolveDemoExchangeClient(params.accountId);
+  if (isDryRun()) {
+    return {
+      success: true,
+      dryRun: true,
+      wouldExecute: {
+        accountName: ctx.accountName,
+        isDemo: ctx.isDemo,
+        symbol: params.symbol,
+        orderId: params.orderId,
+        reason: params.reason ?? "Cancelled by agent",
+      },
+    };
+  }
+  const cancelled = await ctx.exchange.cancelOrder(params.orderId, params.symbol);
+  return {
+    success: cancelled,
+    dryRun: false,
+    accountName: ctx.accountName,
+    isDemo: ctx.isDemo,
+    symbol: params.symbol,
+    orderId: params.orderId,
+    reason: params.reason ?? "Cancelled by agent",
+  };
+}

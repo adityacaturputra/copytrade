@@ -6,8 +6,17 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { executeClosePosition, executePlaceOrder, executeUpdateSlTp, isAllowRealAccounts } from "./actions";
+import {
+  executeCancelOrder,
+  executeClosePosition,
+  executePlaceOrder,
+  executeUpdateSlTp,
+  isAllowRealAccounts,
+  loadAccountBalance,
+  loadOpenOrders,
+} from "./actions";
 import { loadLiveBriefingSnapshot, loadPositionDetail } from "./data";
+import { loadMarketSnapshot } from "./market";
 import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened, type Side } from "./guardrails";
 import {
   appendLessonLearned,
@@ -177,6 +186,59 @@ const TOOL_DEFINITIONS = [
         symbol: { type: "string" },
         reason: { type: "string" },
         quantity: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "get_market_snapshot",
+    description:
+      "Fetch live ticker + H4, H1, and M15 (POI filter) candles with deterministic RSI(14), MACD(12,26,9), Stochastic(14,3,3), and recent swing high/low.",
+    inputSchema: {
+      type: "object",
+      required: ["symbol"],
+      properties: {
+        symbol: { type: "string" },
+        accountId: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "get_account_balance",
+    description:
+      "Fetch live wallet balance and open positions directly from the exchange (DEMO_ONLY lock active).",
+    inputSchema: {
+      type: "object",
+      required: ["accountId"],
+      properties: {
+        accountId: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "get_open_orders",
+    description:
+      "Fetch live pending limit orders and TP/SL algo orders directly from the exchange (DEMO_ONLY lock active).",
+    inputSchema: {
+      type: "object",
+      required: ["accountId"],
+      properties: {
+        accountId: { type: "string" },
+        symbol: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "cancel_order",
+    description:
+      "Cancel a pending limit order on the exchange. Enforces DEMO_ONLY lock, PAUSE kill switch, and DRY_RUN mode.",
+    inputSchema: {
+      type: "object",
+      required: ["accountId", "symbol", "orderId"],
+      properties: {
+        accountId: { type: "string" },
+        symbol: { type: "string" },
+        orderId: { type: "string" },
+        reason: { type: "string" },
       },
     },
   },
@@ -360,6 +422,39 @@ function createMcpServer(): Server {
             symbol: asString(args.symbol, "symbol"),
             reason: asString(args.reason, "reason"),
             quantity: typeof args.quantity === "number" ? args.quantity : undefined,
+          }),
+        );
+      }
+
+      case "get_market_snapshot": {
+        return textResult(
+          await loadMarketSnapshot({
+            symbol: asString(args.symbol, "symbol"),
+            accountId: typeof args.accountId === "string" ? args.accountId : undefined,
+          }),
+        );
+      }
+
+      case "get_account_balance": {
+        return textResult(await loadAccountBalance(asString(args.accountId, "accountId")));
+      }
+
+      case "get_open_orders": {
+        return textResult(
+          await loadOpenOrders(
+            asString(args.accountId, "accountId"),
+            typeof args.symbol === "string" ? args.symbol : undefined,
+          ),
+        );
+      }
+
+      case "cancel_order": {
+        return textResult(
+          await executeCancelOrder(memoryDir, {
+            accountId: asString(args.accountId, "accountId"),
+            symbol: asString(args.symbol, "symbol"),
+            orderId: asString(args.orderId, "orderId"),
+            reason: typeof args.reason === "string" ? args.reason : undefined,
           }),
         );
       }

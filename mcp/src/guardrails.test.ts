@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { isDemoAccountRecord } from "./actions";
 import { buildPortfolioContext } from "./data";
 import { validateOpenOrder, validateSlNotWidened } from "./guardrails";
+import { calcMacd, calcRsi14, calcStochastic14_3_3 } from "./market";
 import { upsertPositionPlan } from "./memory";
 
 describe("copytrade-mcp guardrails", () => {
@@ -126,5 +127,31 @@ describe("copytrade-mcp guardrails", () => {
     expect(isDemoAccountRecord({ name: "Bybit Testnet", simulated: false })).toBe(true);
     expect(isDemoAccountRecord({ name: "Cryptocium - Bybit - Real", simulated: false })).toBe(false);
     expect(isDemoAccountRecord({ name: "Main Live", simulated: false })).toBe(false);
+  });
+
+  it("computes RSI(14), MACD(12,26,9), and Stochastic(14,3,3) deterministically", () => {
+    const closes = Array.from({ length: 60 }, (_, i) => 100 + i * 0.5 + Math.sin(i / 2) * 1.5);
+    const klines = closes.map((c, i) => ({
+      time: 1700000000000 + i * 3600000,
+      open: c - 0.3,
+      high: c + 0.8,
+      low: c - 0.8,
+      close: c,
+      volume: 100,
+    }));
+
+    const rsi = calcRsi14(closes);
+    expect(rsi).not.toBeNull();
+    expect(rsi!).toBeGreaterThan(0);
+    expect(rsi!).toBeLessThanOrEqual(100);
+
+    const macd = calcMacd(closes);
+    expect(macd).not.toBeNull();
+    expect(["BULLISH", "BEARISH", "NONE"]).toContain(macd!.cross);
+
+    const stoch = calcStochastic14_3_3(klines);
+    expect(stoch).not.toBeNull();
+    expect(stoch!.k).toBeGreaterThanOrEqual(0);
+    expect(stoch!.k).toBeLessThanOrEqual(100);
   });
 });
