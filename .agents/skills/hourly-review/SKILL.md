@@ -18,8 +18,18 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
    - Read `memory/lessons-learned.md`.
    - Read `memory/watchlist.md` (pre-trade candidates waiting for confirmation; max 3 active items with TTL).
    - List and read active files in `memory/plans/` (ignore `.gitkeep`).
-   - If an MCP tool `copytrade/get_hourly_briefing` is directly available, call it.
-   - Otherwise, if running in Remote cloud with `$COPYTRADE_MCP_TOKEN` injected via Network Secrets, call `POST https://129-226-82-76.sslip.io/mcp` (`tools/call` → `get_hourly_briefing`, headers `Authorization: Bearer $COPYTRADE_MCP_TOKEN`, `Content-Type: application/json`, `Accept: application/json, text/event-stream`). **Never print or log the token.**
+   - If an MCP tool `copytrade/get_hourly_briefing` is directly available, call it **once**.
+   - Otherwise, if running in Remote cloud with `$COPYTRADE_MCP_TOKEN` injected via Network Secrets, call it **EXACTLY ONCE** and save to `/tmp/briefing.json` (do NOT re-call `curl` repeatedly to re-parse fields). **Never print or log the token.**
+     ```bash
+     curl -sS --max-time 20 -X POST https://129-226-82-76.sslip.io/mcp \
+       -H "Authorization: Bearer $COPYTRADE_MCP_TOKEN" \
+       -H "Content-Type: application/json" \
+       -H "Accept: application/json, text/event-stream" \
+       -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_hourly_briefing","arguments":{"includeLive":true,"signalLimit":10,"logLimit":10}}}' \
+       | python3 -c 'import json,sys; raw=sys.stdin.read(); lines=[l[6:] for l in raw.splitlines() if l.startswith("data: ")]; data=json.loads(lines[0] if lines else raw); brief=json.loads(data["result"]["content"][0]["text"]); open("/tmp/briefing.json","w").write(json.dumps(brief)); live=brief.get("live") or {}; sigs=live.get("recentSignals") or []; print(json.dumps({"paused":brief.get("paused"),"dryRun":brief.get("dryRun"),"demoOnly":brief.get("demoOnly"),"connected":live.get("connected"),"stats":live.get("stats"),"openCount":len(live.get("openPositions") or []),"closed24h":len(live.get("recentClosedPositions") or []),"pendingDrafts":len(live.get("pendingDrafts") or []),"latestSignal":sigs[0].get("sourceTimestamp") if sigs else None,"activeAccounts":len([a for a in (live.get("accounts") or []) if a.get("isActive")])}))'
+     ```
+     Only inspect `/tmp/briefing.json` further if `openCount > 0`, `closed24h > 0`, `pendingDrafts > 0`, or a new signal needs review.
+   - Note: Discord/Telegram channel IDs live on each `Account` document (`live.accounts[].channelIds`); an empty `discordSources` array only means the legacy collection is unused.
 
 3. **Apply NO-OP Rule (Anti-Overtrading, Not Blind):**
    - If there is no new market/position data, no newly closed trade, and no material change required to any active plan:

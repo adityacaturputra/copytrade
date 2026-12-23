@@ -235,6 +235,8 @@ export async function loadLiveBriefingSnapshot(options?: {
         name: a.name,
         tradingPlatform: a.tradingPlatform ?? a.exchange ?? null,
         sourceType: a.sourceType ?? null,
+        channelIds: a.channelIds ?? [],
+        disabledChannelIds: a.disabledChannelIds ?? [],
         simulated: Boolean(a.simulated),
         isActive: Boolean(a.isActive),
       })),
