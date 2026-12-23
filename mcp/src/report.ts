@@ -85,6 +85,22 @@ function fmtNum(val: unknown, decimals = 2): string {
   });
 }
 
+function fmtWibTime(isoOrDate: string | Date | null | undefined, includeDate = false): string {
+  if (!isoOrDate) return "—";
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return "—";
+  const fmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]));
+  return includeDate ? `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}` : `${parts.hour}:${parts.minute}`;
+}
+
 function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: number): string {
   if (!tf || !tf.candles || tf.candles.length === 0) {
     return `<div class="empty-chart">No candle data</div>`;
@@ -112,14 +128,15 @@ function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: num
 
   const count = tf.candles.length;
   const step = plotW / Math.max(count, 1);
-  const bodyW = Math.max(6, Math.min(28, step * 0.56));
+  const bodyW = Math.max(4, Math.min(18, step * 0.62));
+  const labelEvery = Math.max(1, Math.ceil(count / 8));
 
   const gridLines = [0, 0.25, 0.5, 0.75, 1]
     .map((r) => {
       const y = padT + r * plotH;
       const p = yMax - r * (yMax - yMin);
       return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}" stroke="#243044" stroke-width="1"/>
-              <text x="${width - padR + 6}" y="${(y + 3).toFixed(1)}" fill="#8fa0b8" font-size="10">${fmtNum(p, p > 1000 ? 1 : 2)}</text>`;
+              <text x="${width - padR + 6}" y="${(y + 3).toFixed(1)}" fill="#6b7f99" font-size="9.5">${fmtNum(p, p > 1000 ? 1 : 2)}</text>`;
     })
     .join("");
 
@@ -142,10 +159,13 @@ function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: num
       const yClose = yOf(c.c);
       const yTop = Math.min(yOpen, yClose);
       const h = Math.max(2, Math.abs(yClose - yOpen));
-      const label = c.time.slice(11, 16);
-      return `<line x1="${cx.toFixed(1)}" y1="${yHigh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yLow.toFixed(1)}" stroke="${color}" stroke-width="1.4"/>
+      const showLabel = idx % labelEvery === 0 || idx === count - 1;
+      const label = showLabel
+        ? `<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#8fa0b8" font-size="9">${fmtWibTime(c.time)}</text>`
+        : "";
+      return `<line x1="${cx.toFixed(1)}" y1="${yHigh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yLow.toFixed(1)}" stroke="${color}" stroke-width="1.3"/>
               <rect x="${(cx - bodyW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${color}"/>
-              <text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#6b7f99" font-size="9">${label}</text>`;
+              ${label}`;
     })
     .join("");
 
@@ -223,7 +243,7 @@ export function renderDailyReportHtml(data: ReportPayload): string {
     .slice(0, 8)
     .map(
       (s) => `<tr>
-        <td class="muted nowrap">${esc(s.sourceTimestamp ? new Date(s.sourceTimestamp).toISOString().slice(5, 16).replace("T", " ") : "—")}</td>
+        <td class="muted nowrap">${esc(fmtWibTime(s.sourceTimestamp, true))} WIB</td>
         <td><b>${esc(s.author ?? "—")}</b></td>
         <td><span class="badge">${esc(s.signalType ?? "unknown")}</span></td>
         <td>${esc((s.content ?? "").slice(0, 110))}</td>
@@ -348,7 +368,7 @@ export function renderDailyReportHtml(data: ReportPayload): string {
     <section class="card">
       <h2>Sinyal Discord Terbaru</h2>
       <table>
-        <thead><tr><th>Waktu (UTC)</th><th>Author</th><th>Type</th><th>Pesan</th></tr></thead>
+        <thead><tr><th>Waktu (WIB)</th><th>Author</th><th>Type</th><th>Pesan</th></tr></thead>
         <tbody>${signalRows || `<tr><td colspan="4" class="muted">Belum ada sinyal.</td></tr>`}</tbody>
       </table>
     </section>

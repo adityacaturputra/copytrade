@@ -248,9 +248,9 @@ export async function loadMarketSnapshot(params: {
         tickerPrice,
         fetchedAt: new Date().toISOString(),
         timeframes: {
-          H4: summarizeKlines(klinesH4, 6),
-          H1: summarizeKlines(klinesH1, 8),
-          M15_poi_filter: summarizeKlines(klinesM15, 4),
+          H4: summarizeKlines(klinesH4, 24),
+          H1: summarizeKlines(klinesH1, 24),
+          M15_poi_filter: summarizeKlines(klinesM15, 32),
         },
       };
     }
@@ -271,9 +271,9 @@ export async function loadMarketSnapshot(params: {
     tickerPrice,
     fetchedAt: new Date().toISOString(),
     timeframes: {
-      H4: summarizeKlines(klinesH4, 6),
-      H1: summarizeKlines(klinesH1, 8),
-      M15_poi_filter: summarizeKlines(klinesM15, 4),
+      H4: summarizeKlines(klinesH4, 24),
+      H1: summarizeKlines(klinesH1, 24),
+      M15_poi_filter: summarizeKlines(klinesM15, 32),
     },
   };
 }
