@@ -32,7 +32,7 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
    - Note: Discord/Telegram channel IDs live on each `Account` document (`live.accounts[].channelIds`); an empty `discordSources` array only means the legacy collection is unused.
 
 3. **Verify Live Context Before Deciding:**
-   - **Exchange live positions:** When `openCount > 0`, `pendingDrafts > 0`, `memory/watchlist.md` has active items, or `memory/plans/` is non-empty, call `get_account_balance` (and `get_open_orders` if pending orders exist) on the relevant Demo account(s) so you do not rely solely on MongoDB.
+   - **Exchange live positions (zero blind spot):** Always call `get_account_balance` (and `get_open_orders` if pending orders exist) on each active Demo account (listed in `live.accounts` where `isActive: true`) **before** deciding `NO-OP` or `place_order` — MongoDB `openCount` alone will not show positions opened manually in Bybit or via MCP.
    - **Macro & market verification (only when evaluating a candidate or active position):**
      - Call `get_macro_context` (Fear & Greed + Funding Rate + OI crowding hint).
      - Call `get_market_snapshot` (`symbol`) to verify **H4 → H1 → M15 (POI filter)** structure and deterministic **RSI(14), MACD(12,26,9), Stochastic(14,3,3)** against `memory/trading-style.md`.
