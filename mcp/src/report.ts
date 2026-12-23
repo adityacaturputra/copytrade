@@ -15,6 +15,8 @@ interface TimeframeSummary {
   lastClose: number | null;
   recentSwingHigh: number | null;
   recentSwingLow: number | null;
+  periodHigh?: number | null;
+  periodLow?: number | null;
   indicators: {
     rsi14: number | null;
     macd: { macd: number; signal: number; histogram: number; cross: string } | null;
@@ -147,7 +149,7 @@ function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: num
 
   const count = tf.candles.length;
   const step = plotW / Math.max(count, 1);
-  const bodyW = Math.max(3, Math.min(18, step * 0.62));
+  const bodyW = Math.max(2.2, Math.min(18, step * 0.62));
   const labelEvery = Math.max(1, Math.ceil(count / 8));
 
   const gridLines = [0, 0.25, 0.5, 0.75, 1]
@@ -179,7 +181,7 @@ function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: num
       const yTop = Math.min(yOpen, yClose);
       const h = Math.max(2, Math.abs(yClose - yOpen));
       const showLabel = idx % labelEvery === 0 || idx === count - 1;
-      const tickText = tfKey === "D1" ? fmtWibDate(c.time) : fmtWibTime(c.time);
+      const tickText = tfKey === "D1" || tfKey === "W1" ? fmtWibDate(c.time) : fmtWibTime(c.time);
       const label = showLabel
         ? `<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#8fa0b8" font-size="9">${tickText}</text>`
         : "";
@@ -208,7 +210,7 @@ export function renderDailyReportHtml(data: ReportPayload): string {
   const marketCards = data.markets
     .map((m, idx) => {
       const deriv = data.macro?.derivatives?.find((d) => d.symbol === m.symbol);
-      const tfs = ["D1", "H4", "H1", "M15_poi_filter"];
+      const tfs = ["W1", "D1", "H4", "H1", "M15_poi_filter"];
       const defaultTf = "H4";
       const tfButtons = tfs
         .map(
@@ -220,13 +222,15 @@ export function renderDailyReportHtml(data: ReportPayload): string {
         .map((tf) => {
           const summary = m.timeframes[tf];
           const ind = summary?.indicators;
+          const pDec = m.tickerPrice > 1000 ? 0 : 2;
           return `<div class="tf-panel ${tf === defaultTf ? "active" : ""}" data-market="${idx}" data-tf="${tf}">
             ${renderCandlestickSvg(summary, m.tickerPrice, tf)}
             <div class="ind-row">
               <span class="pill">RSI(14): <b>${ind?.rsi14 ?? "—"}</b></span>
               <span class="pill">MACD: <b>${ind?.macd ? `${ind.macd.histogram >= 0 ? "+" : ""}${ind.macd.histogram} (${ind.macd.cross})` : "—"}</b></span>
               <span class="pill">Stoch(14,3,3): <b>${ind?.stoch14_3_3 ? `${ind.stoch14_3_3.k}/${ind.stoch14_3_3.d} (${ind.stoch14_3_3.cross})` : "—"}</b></span>
-              <span class="pill">Swing: <b>${fmtNum(summary?.recentSwingLow, m.tickerPrice > 1000 ? 0 : 2)} – ${fmtNum(summary?.recentSwingHigh, m.tickerPrice > 1000 ? 0 : 2)}</b></span>
+              <span class="pill">Swing(20): <b>${fmtNum(summary?.recentSwingLow, pDec)} – ${fmtNum(summary?.recentSwingHigh, pDec)}</b></span>
+              <span class="pill">Range(${summary?.count ?? 0}): <b>${fmtNum(summary?.periodLow, pDec)} – ${fmtNum(summary?.periodHigh, pDec)}</b></span>
             </div>
           </div>`;
         })

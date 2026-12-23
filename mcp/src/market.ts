@@ -146,12 +146,16 @@ export function summarizeKlines(klines: KlineData[], tailCount: number) {
   const lookback = sorted.slice(-Math.min(20, sorted.length));
   const recentHigh = lookback.length ? Math.max(...lookback.map((c) => c.high)) : null;
   const recentLow = lookback.length ? Math.min(...lookback.map((c) => c.low)) : null;
+  const periodHigh = sorted.length ? Math.max(...sorted.map((c) => c.high)) : null;
+  const periodLow = sorted.length ? Math.min(...sorted.map((c) => c.low)) : null;
 
   return {
     count: sorted.length,
     lastClose: closes.length ? closes[closes.length - 1] : null,
     recentSwingHigh: recentHigh,
     recentSwingLow: recentLow,
+    periodHigh,
+    periodLow,
     indicators: {
       rsi14: calcRsi14(closes),
       macd: calcMacd(closes),
@@ -240,19 +244,27 @@ export async function loadMarketSnapshot(params: {
   // real market price (not synthetic demo orderbook), zero proxy quota used, no rate-limit bursts.
   try {
     const tickerPrice = await fetchBybitPublicTicker(symbol);
-    const klinesD1 = await fetchBybitPublicKlines(symbol, "D", 90);
+    const klinesW1 = await fetchBybitPublicKlines(symbol, "W", 52);
+    const klinesD1 = await fetchBybitPublicKlines(symbol, "D", 180);
     const klinesH4 = await fetchBybitPublicKlines(symbol, "240", 60);
     const klinesH1 = await fetchBybitPublicKlines(symbol, "60", 60);
     const klinesM15 = await fetchBybitPublicKlines(symbol, "15", 40);
 
-    if (klinesD1.length > 0 && klinesH4.length > 0 && klinesH1.length > 0 && klinesM15.length > 0) {
+    if (
+      klinesW1.length > 0 &&
+      klinesD1.length > 0 &&
+      klinesH4.length > 0 &&
+      klinesH1.length > 0 &&
+      klinesM15.length > 0
+    ) {
       return {
         symbol,
         source: "bybit-public-mainnet",
         tickerPrice,
         fetchedAt: new Date().toISOString(),
         timeframes: {
-          D1: summarizeKlines(klinesD1, 60),
+          W1: summarizeKlines(klinesW1, 32),
+          D1: summarizeKlines(klinesD1, 120),
           H4: summarizeKlines(klinesH4, 24),
           H1: summarizeKlines(klinesH1, 24),
           M15_poi_filter: summarizeKlines(klinesM15, 32),
@@ -265,7 +277,8 @@ export async function loadMarketSnapshot(params: {
 
   const ctx = await resolveReadExchangeClient(params.accountId);
   const tickerPrice = await ctx.exchange.getTickerPrice(symbol);
-  const klinesD1 = await ctx.exchange.getKlines(symbol, "1d", 90);
+  const klinesW1 = await ctx.exchange.getKlines(symbol, "1w", 52);
+  const klinesD1 = await ctx.exchange.getKlines(symbol, "1d", 180);
   const klinesH4 = await ctx.exchange.getKlines(symbol, "4h", 60);
   const klinesH1 = await ctx.exchange.getKlines(symbol, "1h", 60);
   const klinesM15 = await ctx.exchange.getKlines(symbol, "15m", 40);
@@ -277,7 +290,8 @@ export async function loadMarketSnapshot(params: {
     tickerPrice,
     fetchedAt: new Date().toISOString(),
     timeframes: {
-      D1: summarizeKlines(klinesD1, 60),
+      W1: summarizeKlines(klinesW1, 32),
+      D1: summarizeKlines(klinesD1, 120),
       H4: summarizeKlines(klinesH4, 24),
       H1: summarizeKlines(klinesH1, 24),
       M15_poi_filter: summarizeKlines(klinesM15, 32),
