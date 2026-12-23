@@ -132,7 +132,52 @@ export async function executePlaceOrder(
     takeProfitPrice: params.takeProfitPrice,
   });
 
-  return { success: true, dryRun: false, accountName: ctx.accountName, isDemo: ctx.isDemo, result };
+  // Guarantee physical SL/TP is actually attached on exchange after MARKET fill
+  // (some exchange adapters like Bybit do not attach SL inline on market entry).
+  let slOrderId: string | null = null;
+  let tpOrderId: string | null = null;
+  let protectionWarning: string | null = null;
+
+  if (params.type === "MARKET") {
+    const closeOrderSide: "BUY" | "SELL" = params.side === "BUY" ? "SELL" : "BUY";
+    try {
+      slOrderId = await ctx.exchange.placeStopLoss(
+        params.symbol,
+        params.stopLossPrice,
+        params.stopLossPrice,
+        closeOrderSide,
+        params.quantity,
+      );
+    } catch (err) {
+      protectionWarning = `SL attach failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+
+    if (params.takeProfitPrice && params.takeProfitPrice > 0) {
+      try {
+        tpOrderId = await ctx.exchange.placeTakeProfit(
+          params.symbol,
+          params.takeProfitPrice,
+          params.takeProfitPrice,
+          closeOrderSide,
+          params.quantity,
+        );
+      } catch (err) {
+        const msg = `TP attach failed: ${err instanceof Error ? err.message : String(err)}`;
+        protectionWarning = protectionWarning ? `${protectionWarning}; ${msg}` : msg;
+      }
+    }
+  }
+
+  return {
+    success: true,
+    dryRun: false,
+    accountName: ctx.accountName,
+    isDemo: ctx.isDemo,
+    result,
+    slOrderId,
+    tpOrderId,
+    protectionWarning,
+  };
 }
 
 export async function executeUpdateSlTp(
