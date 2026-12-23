@@ -44,6 +44,7 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
      - Output a concise **2-line telemetry + If–Then plan** (no essays):
        ```text
        NO-OP | open=<n> closed24h=<n> drafts=<n> latestSignal=<iso|none> | dryRun=<bool> demoOnly=<bool> paused=<bool> | reason=<1-line factual reason>
+
        NEXT: <concrete If-Then trigger to watch on the next H1/H4 close, e.g. new valid Discord signal / POI sweep / BEP or invalidation level>
        ```
 
