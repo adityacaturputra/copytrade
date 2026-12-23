@@ -16,7 +16,7 @@ import {
   loadOpenOrders,
 } from "./actions";
 import { loadLiveBriefingSnapshot, loadPositionDetail } from "./data";
-import { loadMarketSnapshot } from "./market";
+import { loadMacroContext, loadMarketSnapshot } from "./market";
 import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened, type Side } from "./guardrails";
 import {
   appendLessonLearned,
@@ -199,6 +199,17 @@ const TOOL_DEFINITIONS = [
       properties: {
         symbol: { type: "string" },
         accountId: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "get_macro_context",
+    description:
+      "Fetch lightweight macro risk filter: Crypto Fear & Greed Index (Alternative.me) plus Bybit public Funding Rate, Open Interest, 24h change, and crowding hint.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbols: { type: "array", items: { type: "string" } },
       },
     },
   },
@@ -433,6 +444,13 @@ function createMcpServer(): Server {
             accountId: typeof args.accountId === "string" ? args.accountId : undefined,
           }),
         );
+      }
+
+      case "get_macro_context": {
+        const symbols = Array.isArray(args.symbols)
+          ? args.symbols.filter((s): s is string => typeof s === "string")
+          : undefined;
+        return textResult(await loadMacroContext(symbols));
       }
 
       case "get_account_balance": {

@@ -277,3 +277,82 @@ export async function loadMarketSnapshot(params: {
     },
   };
 }
+
+export async function loadMacroContext(symbols?: string[]): Promise<Record<string, unknown>> {
+  const list = (symbols && symbols.length > 0 ? symbols : ["BTCUSDT", "ETHUSDT"])
+    .slice(0, 5)
+    .map((s) => s.trim().toUpperCase());
+
+  const derivatives: Array<Record<string, unknown>> = [];
+  for (const symbol of list) {
+    try {
+      const url = `https://api.bybit.com/v5/market/tickers?category=linear&symbol=${encodeURIComponent(symbol)}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as {
+        retCode?: number;
+        result?: {
+          list?: Array<{
+            lastPrice?: string;
+            fundingRate?: string;
+            openInterest?: string;
+            openInterestValue?: string;
+            nextFundingTime?: string;
+            price24hPcnt?: string;
+          }>;
+        };
+      };
+      const row = data?.result?.list?.[0];
+      if (!row) continue;
+      const fundingPct = round(Number(row.fundingRate ?? 0) * 100, 4);
+      const crowdingHint =
+        fundingPct >= 0.05
+          ? "OVERCROWDED_LONG"
+          : fundingPct <= -0.05
+            ? "OVERCROWDED_SHORT"
+            : "NEUTRAL";
+      derivatives.push({
+        symbol,
+        lastPrice: Number(row.lastPrice ?? 0),
+        change24hPct: round(Number(row.price24hPcnt ?? 0) * 100, 2),
+        fundingRatePct: fundingPct,
+        crowdingHint,
+        openInterest: Number(row.openInterest ?? 0),
+        openInterestValueUsd: round(Number(row.openInterestValue ?? 0), 0),
+        nextFundingTime: row.nextFundingTime ? new Date(Number(row.nextFundingTime)).toISOString() : null,
+      });
+    } catch (err) {
+      derivatives.push({
+        symbol,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  let fearAndGreed: Record<string, unknown> | null = null;
+  try {
+    const res = await fetch("https://api.alternative.me/fng/?limit=1", {
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      data?: Array<{ value?: string; value_classification?: string; timestamp?: string }>;
+    };
+    const item = data?.data?.[0];
+    if (item) {
+      fearAndGreed = {
+        value: Number(item.value ?? 0),
+        classification: item.value_classification ?? "Unknown",
+        updatedAt: item.timestamp ? new Date(Number(item.timestamp) * 1000).toISOString() : null,
+      };
+    }
+  } catch (err) {
+    fearAndGreed = { error: err instanceof Error ? err.message : String(err) };
+  }
+
+  return {
+    fetchedAt: new Date().toISOString(),
+    fearAndGreed,
+    derivatives,
+  };
+}
