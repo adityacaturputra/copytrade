@@ -21,20 +21,30 @@
 - **Aturan filter:** Pesan Discord/Telegram diperlakukan sebagai **kandidat ide**, bukan eksekusi buta — tetap harus melewati validasi checklist teknikal di bawah dan guardrail `RiskSettings` DB.
 - Catat sumber (`sourceName` / `channelId` / `messageId`) di `memory/plans/<position_id>.md` agar performa tiap channel bisa dievaluasi saat `close-trade-eval`.
 
-## Setup Valid (Entry Checklist)
-1. **SMC (Struktur & Likuiditas):**
-   - **Market Structure Trend:** Arah tren utama konsisten (HTF dan LTF selaras; hindari counter-trend tanpa konfirmasi jelas).
-   - **Order Flow / Order Block (POI):** Entry berada di area OB / Order Flow yang jelas dan penting (bukan di tengah range).
-   - **Inducement (IDM) / Liquidity Sweep:** Pastikan inducement sudah tersapu terlebih dahulu untuk mengurangi risiko kena jebakan likuidasi.
-2. **SNR (Struktur Level):**
-   - **Breakout & Konfirmasi S&R:** Ada konfirmasi breakout/close (dan idealnya retest) dari level Support/Resistance terakhir yang relevan.
-3. **Oscillator Check (Konfluensi Pendukung — Default Standar):**
-   - Gunakan salah satu / kombinasi seperlunya (bukan wajib semua bersamaan agar tidak *analysis paralysis*):
-     - **MACD `(12, 26, 9)`** — konfirmasi arah & crossover momentum.
-     - **Stochastic `(14, 3, 3)`** — timing reversal di area OB/POI (lebih stabil dibanding setting cepat `5,3,3`).
-     - **RSI `(14)`** — kondisi jenuh & konfirmasi momentum.
-   - **Divergence:** Dipakai sebagai **faktor pendukung kuat** (nilai plus besar bila terjadi tepat setelah sweep inducement di area OB/S&R), bukan alasan entry tunggal.
-4. **Proteksi Wajib:** Stop Loss fisik wajib terpasang saat entry (mengikuti `skipNoSL` di `RiskSettings`).
+## Setup Valid (Hard Gate vs Skor Konfluensi)
+
+> Pisahkan syarat **wajib mutlak** dari **poin konfluensi** agar tidak terjadi *paralysis by perfection* (selalu `NO-OP`). Catat skor (mis. `4/5 — Tier A`) di `memory/plans/<position_id>.md` dan `memory/journal/` untuk evaluasi winrate & `R-multiple` per tier.
+
+### A. Hard Gate (Wajib Mutlak — Tidak Boleh Ditawar)
+- **Proteksi Wajib:** Stop Loss fisik wajib terpasang saat entry (`skipNoSL` & lolos semua guardrail `RiskSettings` DB).
+- **Struktur & Invalidation:** Ada level invalidasi jelas + 1 baris `Counter-Thesis`.
+- **Anti-Chase:** Tidak mengejar candle impulsif tanpa close `H1`.
+
+### B. Skor Konfluensi (5 Poin)
+1. **HTF Bias Searah:** Arah `W1`/`D1`/`H4` selaras dengan entry (hindari counter-trend tanpa CHoCH jelas).
+2. **Lokasi POI / OB / S&R:** Harga berada di area Order Block / Order Flow / S&R kunci (bukan di tengah range).
+3. **Trigger Likuiditas / Level:** Ada **IDM / Liquidity Sweep** *atau* **Breakout + Close (& idealnya Retest)** dari S&R relevan.
+4. **Oscillator Check (salah satu / kombinasi seperlunya — bukan wajib semua):**
+   - **MACD `(12, 26, 9)`** — arah & crossover momentum.
+   - **Stochastic `(14, 3, 3)`** — timing reversal di area OB/POI.
+   - **RSI `(14)`** — kondisi jenuh & konfirmasi momentum.
+   - *(Divergence setelah sweep/di area OB/S&R adalah bonus kuat, bukan alasan entry tunggal.)*
+5. **Sesi Aktif:** Entry terjadi di jendela **London–NY overlap (`14:00–23:00 WIB`)**.
+
+### C. Keputusan Tier (Sizing)
+- **Skor `4–5 / 5` (Tier A / A+):** Eksekusi dengan **risk normal (`1.0×` dari `RiskSettings`)**.
+- **Skor `3 / 5` (Tier B):** Boleh eksekusi *(terutama di fase Demo untuk pengumpulan data)* dengan **risk setengah (`0.5×`)**.
+- **Skor `≤ 2 / 5`:** Skip (`NO-OP`).
 
 ## Aturan Manajemen & Keluar
 - Geser SL ke BEP saat: *(isi, contoh: harga mencapai +1.5R atau break structure baru)*
