@@ -301,10 +301,13 @@ export async function executeClosePosition(
 
 export async function loadAccountBalance(accountId: string): Promise<Record<string, unknown>> {
   const ctx = await resolveDemoExchangeClient(accountId);
-  const [balance, openPositions] = await Promise.all([
-    ctx.exchange.getAccountInfo(),
-    ctx.exchange.getOpenPositions(),
-  ]);
+  // Sequential calls avoid proxy/Bybit Demo rate-limit bursts that can return empty wallet payloads.
+  let balance = await ctx.exchange.getAccountInfo();
+  if (balance.totalBalance === 0) {
+    await new Promise((r) => setTimeout(r, 400));
+    balance = await ctx.exchange.getAccountInfo();
+  }
+  const openPositions = await ctx.exchange.getOpenPositions();
   return {
     accountId,
     accountName: ctx.accountName,
