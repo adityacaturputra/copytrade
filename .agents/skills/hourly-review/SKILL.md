@@ -1,11 +1,11 @@
 ---
 name: hourly-review
-description: Runs the scheduled hourly trading review in copytrade (Stage A Dry-Run by default). Checks the pause kill switch, reads trading-style, lessons-learned, and active plans, and applies the NO-OP rule to avoid unnecessary writes or commits.
+description: Runs the scheduled hourly trading review in copytrade (DEMO_LIVE mode by default; Real accounts hard-rejected by DEMO_ONLY lock). Checks the pause kill switch, reads trading-style, lessons-learned, and active plans, verifies live Demo balances/macro/market context, executes qualifying Demo setups with mandatory SL, and applies the NO-OP rule when no real event occurs.
 ---
 
 # Hourly Trading Review
 
-Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only when a real event occurs. Do **not** execute live orders or modify application code.
+Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_ACCOUNTS=false` (`DEMO_ONLY` lock) is hard-enforced by `copytrade-mcp`, so Real accounts are always rejected server-side. Autonomous execution is allowed **only** on active **Demo** accounts when the full checklist in `memory/trading-style.md` passes with mandatory physical Stop Loss. Do **not** modify application code (`shared/`, `server/`, `client/`, `mcp/`).
 
 ## Procedure
 
@@ -35,7 +35,7 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
    - **Exchange live positions (zero blind spot):** Always call `get_account_balance` (and `get_open_orders` if pending orders exist) on each active Demo account (listed in `live.accounts` where `isActive: true`) **before** deciding `NO-OP` or `place_order` — MongoDB `openCount` alone will not show positions opened manually in Bybit or via MCP.
    - **Macro & market verification (only when evaluating a candidate or active position):**
      - Call `get_macro_context` (Fear & Greed + Funding Rate + OI crowding hint + High-Impact USD `economicCalendar.eventRisk` + top 5 `cryptoNews`). Treat `HIGH_IMPACT_SOON` as a volatility/anti-whipsaw caution before opening new entries.
-     - Call `get_market_snapshot` (`symbol`) to verify **H4 → H1 → M15 (POI filter)** structure and deterministic **RSI(14), MACD(12,26,9), Stochastic(14,3,3)** against `memory/trading-style.md`.
+     - Call `get_market_snapshot` (`symbol`) to verify **W1 → D1 → H4 → H1 → M15 (POI filter)** structure, `periodLow/periodHigh`, and deterministic **RSI(14), MACD(12,26,9), Stochastic(14,3,3)** against `memory/trading-style.md`.
    - **Position sizing (never do lot math in your head):** Before any `place_order`, always call `calculate_position_size` (`accountId`, `symbol`, `entryPrice`, `stopLossPrice`) and skip the trade if `meetsMinOrder` is `false`.
 
 4. **Apply NO-OP Rule (Anti-Overtrading, Not Blind):**
@@ -56,8 +56,9 @@ Default mode: **DRY-RUN (Tahap A)** — read, analyze, and update `memory/` only
        - Required fields: Symbol/Side, Opened (WIB), Entry/Size/Leverage, current SL/TP, Entry Thesis (1–2 sentences), **`Counter-Thesis (Risiko Gagal)`** (1 sentence), BEP/tighten trigger, Invalidation, and a timestamped revision log entry.
      - Never suggest removing Stop Loss or widening SL away from entry.
    - **Demo execution (`DEMO_ONLY` lock enforced server-side):**
-     - Only call `place_order` / `update_sl_tp` / `close_position` / `cancel_order` on **Demo** accounts when the full checklist (`trading-style.md`, `get_macro_context`, `get_market_snapshot`, `calculate_position_size`) passes.
-     - Never open a trade without a physical Stop Loss.
+     - Only call `place_order` / `update_sl_tp` / `close_position` / `cancel_order` on **Demo** accounts when the **Hard Gate** passes and the 5-point confluence score in `memory/trading-style.md` is **Tier A (`4–5/5`, `1.0×` risk)** or **Tier B (`3/5`, `0.5×` risk)**, after verifying `get_macro_context`, `get_market_snapshot`, and `calculate_position_size` (`meetsMinOrder: true`).
+     - Also scan core focus pairs (`BTCUSDT`, `ETHUSDT`, `XAUTUSDT` — skip `XAUTUSDT` new entries on weekends) during the active London–NY session (`14:00–23:00 WIB`), even if no new Discord signal arrived.
+     - Never open a trade without a physical Stop Loss. Never widen SL away from entry.
    - For newly closed positions, follow `.agents/skills/close-trade-eval/SKILL.md`.
 
 6. **Guardrails:**
