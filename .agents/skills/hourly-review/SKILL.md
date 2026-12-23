@@ -41,9 +41,12 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
 4. **Apply NO-OP Rule (Anti-Overtrading, Not Blind):**
    - If there is no new market/position data, no newly closed trade, and no material change required to any active plan or watchlist:
      - **Do NOT modify any file or create a commit.**
-     - Output a concise **2-line telemetry + If–Then plan** (no essays):
+     - Output a concise, scannable telemetry + If–Then plan (no essays; keep blank lines between sections):
        ```text
-       NO-OP | open=<n> closed24h=<n> drafts=<n> latestSignal=<iso|none> | dryRun=<bool> demoOnly=<bool> paused=<bool> | reason=<1-line factual reason>
+       NO-OP | open=<n> · closed24h=<n> · drafts=<n> · latestSignal=<iso|none>
+       MODE: dryRun=<bool> · demoOnly=<bool> · paused=<bool>
+
+       REASON: <1-line factual reason>
 
        NEXT: <concrete If-Then trigger to watch on the next H1/H4 close, e.g. new valid Discord signal / POI sweep / BEP or invalidation level>
        ```
