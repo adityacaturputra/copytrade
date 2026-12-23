@@ -45,3 +45,6 @@ coverage/
 .cache/
 
 .ai/tasks/images/*
+
+# Local HTML trading reports
+reports/

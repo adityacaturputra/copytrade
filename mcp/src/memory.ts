@@ -28,6 +28,7 @@ export function readMemorySnapshot(memoryDir: string) {
     paused: fs.existsSync(path.join(memoryDir, "PAUSE")),
     tradingStyle: safeRead(path.join(memoryDir, "trading-style.md")),
     lessonsLearned: safeRead(path.join(memoryDir, "lessons-learned.md")),
+    watchlist: safeRead(path.join(memoryDir, "watchlist.md")),
     activePlans,
   };
 }

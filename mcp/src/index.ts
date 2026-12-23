@@ -18,6 +18,7 @@ import {
 } from "./actions";
 import { loadLiveBriefingSnapshot, loadPositionDetail } from "./data";
 import { loadMacroContext, loadMarketSnapshot } from "./market";
+import { renderDailyReportHtml, saveReportToDisk, type ReportPayload } from "./report";
 import { isDryRun, isTradingPaused, validateOpenOrder, validateSlNotWidened, type Side } from "./guardrails";
 import {
   appendLessonLearned,
@@ -514,8 +515,97 @@ function createMcpServer(): Server {
 
 function verifyBearerToken(req: http.IncomingMessage, expectedToken: string): boolean {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith("Bearer ")) return false;
-  return header.slice("Bearer ".length).trim() === expectedToken;
+  if (header && header.startsWith("Bearer ")) {
+    return header.slice("Bearer ".length).trim() === expectedToken;
+  }
+  return false;
+}
+
+function verifyReportAuth(req: http.IncomingMessage, expectedToken: string): boolean {
+  if (verifyBearerToken(req, expectedToken)) return true;
+  try {
+    const u = new URL(req.url ?? "/", "http://127.0.0.1");
+    const qToken = u.searchParams.get("token")?.trim();
+    if (qToken && qToken === expectedToken) return true;
+  } catch {
+    // ignore invalid URL
+  }
+  return false;
+}
+
+function getWibParts() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+  const hour = Number(parts.hour ?? 0);
+  return {
+    dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+    wibTime: `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`,
+    sessionActive: hour >= 14 && hour < 23,
+  };
+}
+
+async function buildLiveReportHtml(): Promise<{ html: string; savedPath: string }> {
+  const memory = readMemorySnapshot(memoryDir);
+  const live = await loadLiveBriefingSnapshot({ signalLimit: 10, logLimit: 10 });
+  const macro = (await loadMacroContext(["BTCUSDT", "ETHUSDT"])) as ReportPayload["macro"];
+  const [btcSnap, ethSnap] = await Promise.all([
+    loadMarketSnapshot({ symbol: "BTCUSDT" }),
+    loadMarketSnapshot({ symbol: "ETHUSDT" }),
+  ]);
+
+  const activeAccounts = ((live.accounts as Array<{ id: string; name: string; isActive: boolean }>) ?? []).filter(
+    (a) => a.isActive,
+  );
+  const accountBalances: ReportPayload["accounts"] = [];
+  for (const acc of activeAccounts) {
+    try {
+      const bal = await loadAccountBalance(acc.id);
+      accountBalances.push({
+        name: String(bal.accountName ?? acc.name),
+        totalBalance: Number((bal.balance as { totalBalance?: number } | undefined)?.totalBalance ?? 0),
+        openPositionsCount: Number(bal.openPositionsCount ?? 0),
+        isDemo: Boolean(bal.isDemo),
+      });
+    } catch {
+      accountBalances.push({ name: acc.name, totalBalance: 0, openPositionsCount: 0, isDemo: true });
+    }
+  }
+
+  const wib = getWibParts();
+  const payload: ReportPayload = {
+    generatedAt: new Date().toISOString(),
+    paused: isTradingPaused(memoryDir),
+    dryRun: isDryRun(),
+    demoOnly: !isAllowRealAccounts(),
+    sessionActive: wib.sessionActive,
+    wibTime: wib.wibTime,
+    stats: (live.stats as Record<string, unknown>) ?? {},
+    riskConfig: (live.riskConfig as Record<string, unknown>) ?? {},
+    portfolioContext: (live.portfolioContext as unknown as Record<string, unknown>) ?? {},
+    accounts: accountBalances,
+    recentSignals: (live.recentSignals as ReportPayload["recentSignals"]) ?? [],
+    macro,
+    markets: [
+      btcSnap as unknown as ReportPayload["markets"][number],
+      ethSnap as unknown as ReportPayload["markets"][number],
+    ],
+    watchlistMarkdown: memory.watchlist ?? "",
+    activePlans: memory.activePlans,
+    lessonsMarkdown: memory.lessonsLearned,
+  };
+
+  const html = renderDailyReportHtml(payload);
+  const savedPath = saveReportToDisk(memoryDir, html, wib.dateStr);
+  return { html, savedPath };
 }
 
 async function startStdio(): Promise<void> {
@@ -549,6 +639,23 @@ async function startHttp(): Promise<void> {
           paused: isTradingPaused(memoryDir),
         }),
       );
+      return;
+    }
+
+    if (url === "/report" && req.method === "GET") {
+      if (!verifyReportAuth(req, bearerToken)) {
+        res.writeHead(401, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Unauthorized — provide ?token=<COPYTRADE_MCP_TOKEN> or Authorization: Bearer <token>");
+        return;
+      }
+      try {
+        const { html } = await buildLiveReportHtml();
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(html);
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(err instanceof Error ? err.message : "Failed to generate report");
+      }
       return;
     }
 
