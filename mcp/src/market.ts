@@ -68,7 +68,6 @@ export function calcMacd(closes: number[]): IndicatorSnapshot["macd"] {
   if (closes.length < 35) return null;
   const fast = emaSeries(closes, 12);
   const slow = emaSeries(closes, 26);
-  // Align fast with slow (slow starts at index 25, fast at index 11 -> offset 14)
   const macdLine: number[] = [];
   const offset = 26 - 12;
   for (let i = 0; i < slow.length; i++) {
@@ -169,6 +168,36 @@ export function summarizeKlines(klines: KlineData[], tailCount: number) {
   };
 }
 
+async function fetchBybitPublicTicker(symbol: string): Promise<number> {
+  const url = `https://api.bybit.com/v5/market/tickers?category=linear&symbol=${encodeURIComponent(symbol)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Bybit public ticker HTTP ${res.status}`);
+  const data = (await res.json()) as { retCode?: number; result?: { list?: Array<{ lastPrice?: string }> } };
+  const price = Number(data?.result?.list?.[0]?.lastPrice);
+  if (data.retCode !== 0 || !Number.isFinite(price) || price <= 0) {
+    throw new Error(`Invalid Bybit public ticker response for ${symbol}`);
+  }
+  return price;
+}
+
+async function fetchBybitPublicKlines(symbol: string, interval: string, limit: number): Promise<KlineData[]> {
+  const url = `https://api.bybit.com/v5/market/kline?category=linear&symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Bybit public kline HTTP ${res.status}`);
+  const data = (await res.json()) as { retCode?: number; result?: { list?: string[][] } };
+  const list = data?.result?.list ?? [];
+  return list
+    .map((row) => ({
+      time: Number(row[0]),
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+      volume: Number(row[5]),
+    }))
+    .filter((c) => Number.isFinite(c.time) && Number.isFinite(c.close));
+}
+
 async function resolveReadExchangeClient(accountId?: string): Promise<{
   accountName: string;
   provider: string;
@@ -203,18 +232,41 @@ export async function loadMarketSnapshot(params: {
   accountId?: string;
 }): Promise<Record<string, unknown>> {
   const symbol = params.symbol.trim().toUpperCase();
-  const ctx = await resolveReadExchangeClient(params.accountId);
 
-  const [tickerPrice, klinesH4, klinesH1, klinesM15] = await Promise.all([
-    ctx.exchange.getTickerPrice(symbol),
-    ctx.exchange.getKlines(symbol, "4h", 60),
-    ctx.exchange.getKlines(symbol, "1h", 60),
-    ctx.exchange.getKlines(symbol, "15m", 40),
-  ]);
+  // Prefer Bybit public mainnet endpoints directly:
+  // real market price (not synthetic demo orderbook), zero proxy quota used, no rate-limit bursts.
+  try {
+    const tickerPrice = await fetchBybitPublicTicker(symbol);
+    const klinesH4 = await fetchBybitPublicKlines(symbol, "240", 60);
+    const klinesH1 = await fetchBybitPublicKlines(symbol, "60", 60);
+    const klinesM15 = await fetchBybitPublicKlines(symbol, "15", 40);
+
+    if (klinesH4.length > 0 && klinesH1.length > 0 && klinesM15.length > 0) {
+      return {
+        symbol,
+        source: "bybit-public-mainnet",
+        tickerPrice,
+        fetchedAt: new Date().toISOString(),
+        timeframes: {
+          H4: summarizeKlines(klinesH4, 6),
+          H1: summarizeKlines(klinesH1, 8),
+          M15_poi_filter: summarizeKlines(klinesM15, 4),
+        },
+      };
+    }
+  } catch {
+    // Fall back to account exchange client below (sequential to avoid proxy bursts).
+  }
+
+  const ctx = await resolveReadExchangeClient(params.accountId);
+  const tickerPrice = await ctx.exchange.getTickerPrice(symbol);
+  const klinesH4 = await ctx.exchange.getKlines(symbol, "4h", 60);
+  const klinesH1 = await ctx.exchange.getKlines(symbol, "1h", 60);
+  const klinesM15 = await ctx.exchange.getKlines(symbol, "15m", 40);
 
   return {
     symbol,
-    provider: ctx.provider,
+    source: `${ctx.provider}-account-fallback`,
     accountName: ctx.accountName,
     tickerPrice,
     fetchedAt: new Date().toISOString(),
