@@ -240,17 +240,19 @@ export async function loadMarketSnapshot(params: {
   // real market price (not synthetic demo orderbook), zero proxy quota used, no rate-limit bursts.
   try {
     const tickerPrice = await fetchBybitPublicTicker(symbol);
+    const klinesD1 = await fetchBybitPublicKlines(symbol, "D", 90);
     const klinesH4 = await fetchBybitPublicKlines(symbol, "240", 60);
     const klinesH1 = await fetchBybitPublicKlines(symbol, "60", 60);
     const klinesM15 = await fetchBybitPublicKlines(symbol, "15", 40);
 
-    if (klinesH4.length > 0 && klinesH1.length > 0 && klinesM15.length > 0) {
+    if (klinesD1.length > 0 && klinesH4.length > 0 && klinesH1.length > 0 && klinesM15.length > 0) {
       return {
         symbol,
         source: "bybit-public-mainnet",
         tickerPrice,
         fetchedAt: new Date().toISOString(),
         timeframes: {
+          D1: summarizeKlines(klinesD1, 60),
           H4: summarizeKlines(klinesH4, 24),
           H1: summarizeKlines(klinesH1, 24),
           M15_poi_filter: summarizeKlines(klinesM15, 32),
@@ -263,6 +265,7 @@ export async function loadMarketSnapshot(params: {
 
   const ctx = await resolveReadExchangeClient(params.accountId);
   const tickerPrice = await ctx.exchange.getTickerPrice(symbol);
+  const klinesD1 = await ctx.exchange.getKlines(symbol, "1d", 90);
   const klinesH4 = await ctx.exchange.getKlines(symbol, "4h", 60);
   const klinesH1 = await ctx.exchange.getKlines(symbol, "1h", 60);
   const klinesM15 = await ctx.exchange.getKlines(symbol, "15m", 40);
@@ -274,6 +277,7 @@ export async function loadMarketSnapshot(params: {
     tickerPrice,
     fetchedAt: new Date().toISOString(),
     timeframes: {
+      D1: summarizeKlines(klinesD1, 60),
       H4: summarizeKlines(klinesH4, 24),
       H1: summarizeKlines(klinesH1, 24),
       M15_poi_filter: summarizeKlines(klinesM15, 32),

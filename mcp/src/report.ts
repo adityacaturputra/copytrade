@@ -104,7 +104,23 @@ function fmtWibTime(isoOrDate: string | Date | number | null | undefined, includ
   return includeDate ? `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}` : `${parts.hour}:${parts.minute}`;
 }
 
-function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: number): string {
+function fmtWibDate(isoOrDate: string | Date | number | null | undefined): string {
+  if (!isoOrDate) return "—";
+  const d =
+    typeof isoOrDate === "number"
+      ? new Date(isoOrDate < 1e12 ? isoOrDate * 1000 : isoOrDate)
+      : new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return "—";
+  const fmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "2-digit",
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]));
+  return `${parts.day}/${parts.month}`;
+}
+
+function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: number, tfKey?: string): string {
   if (!tf || !tf.candles || tf.candles.length === 0) {
     return `<div class="empty-chart">No candle data</div>`;
   }
@@ -131,7 +147,7 @@ function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: num
 
   const count = tf.candles.length;
   const step = plotW / Math.max(count, 1);
-  const bodyW = Math.max(4, Math.min(18, step * 0.62));
+  const bodyW = Math.max(3, Math.min(18, step * 0.62));
   const labelEvery = Math.max(1, Math.ceil(count / 8));
 
   const gridLines = [0, 0.25, 0.5, 0.75, 1]
@@ -163,8 +179,9 @@ function renderCandlestickSvg(tf: TimeframeSummary | undefined, tickerPrice: num
       const yTop = Math.min(yOpen, yClose);
       const h = Math.max(2, Math.abs(yClose - yOpen));
       const showLabel = idx % labelEvery === 0 || idx === count - 1;
+      const tickText = tfKey === "D1" ? fmtWibDate(c.time) : fmtWibTime(c.time);
       const label = showLabel
-        ? `<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#8fa0b8" font-size="9">${fmtWibTime(c.time)}</text>`
+        ? `<text x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#8fa0b8" font-size="9">${tickText}</text>`
         : "";
       return `<line x1="${cx.toFixed(1)}" y1="${yHigh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yLow.toFixed(1)}" stroke="${color}" stroke-width="1.3"/>
               <rect x="${(cx - bodyW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${color}"/>
@@ -191,19 +208,20 @@ export function renderDailyReportHtml(data: ReportPayload): string {
   const marketCards = data.markets
     .map((m, idx) => {
       const deriv = data.macro?.derivatives?.find((d) => d.symbol === m.symbol);
-      const tfs = ["H4", "H1", "M15_poi_filter"];
+      const tfs = ["D1", "H4", "H1", "M15_poi_filter"];
+      const defaultTf = "H4";
       const tfButtons = tfs
         .map(
-          (tf, i) =>
-            `<button class="tab-btn ${i === 0 ? "active" : ""}" onclick="switchTf(${idx}, '${tf}', this)">${tf === "M15_poi_filter" ? "M15 (POI)" : tf}</button>`,
+          (tf) =>
+            `<button class="tab-btn ${tf === defaultTf ? "active" : ""}" onclick="switchTf(${idx}, '${tf}', this)">${tf === "M15_poi_filter" ? "M15 (POI)" : tf}</button>`,
         )
         .join("");
       const tfPanels = tfs
-        .map((tf, i) => {
+        .map((tf) => {
           const summary = m.timeframes[tf];
           const ind = summary?.indicators;
-          return `<div class="tf-panel ${i === 0 ? "active" : ""}" data-market="${idx}" data-tf="${tf}">
-            ${renderCandlestickSvg(summary, m.tickerPrice)}
+          return `<div class="tf-panel ${tf === defaultTf ? "active" : ""}" data-market="${idx}" data-tf="${tf}">
+            ${renderCandlestickSvg(summary, m.tickerPrice, tf)}
             <div class="ind-row">
               <span class="pill">RSI(14): <b>${ind?.rsi14 ?? "—"}</b></span>
               <span class="pill">MACD: <b>${ind?.macd ? `${ind.macd.histogram >= 0 ? "+" : ""}${ind.macd.histogram} (${ind.macd.cross})` : "—"}</b></span>

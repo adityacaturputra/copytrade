@@ -194,7 +194,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "get_market_snapshot",
     description:
-      "Fetch live ticker + H4, H1, and M15 (POI filter) candles with deterministic RSI(14), MACD(12,26,9), Stochastic(14,3,3), and recent swing high/low.",
+      "Fetch live ticker + D1 (60 candles), H4, H1, and M15 (POI filter) candles with deterministic RSI(14), MACD(12,26,9), Stochastic(14,3,3), and recent swing high/low.",
     inputSchema: {
       type: "object",
       required: ["symbol"],
