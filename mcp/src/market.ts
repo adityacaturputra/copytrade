@@ -157,14 +157,17 @@ export function summarizeKlines(klines: KlineData[], tailCount: number) {
       macd: calcMacd(closes),
       stoch14_3_3: calcStochastic14_3_3(sorted),
     } satisfies IndicatorSnapshot,
-    candles: sorted.slice(-tailCount).map((c) => ({
-      time: new Date(c.time).toISOString(),
-      o: c.open,
-      h: c.high,
-      l: c.low,
-      c: c.close,
-      v: round(c.volume, 2),
-    })),
+    candles: sorted.slice(-tailCount).map((c) => {
+      const tsMs = c.time < 1e12 ? c.time * 1000 : c.time;
+      return {
+        time: new Date(tsMs).toISOString(),
+        o: c.open,
+        h: c.high,
+        l: c.low,
+        c: c.close,
+        v: round(c.volume, 2),
+      };
+    }),
   };
 }
 

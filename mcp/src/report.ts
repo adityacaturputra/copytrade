@@ -85,9 +85,12 @@ function fmtNum(val: unknown, decimals = 2): string {
   });
 }
 
-function fmtWibTime(isoOrDate: string | Date | null | undefined, includeDate = false): string {
+function fmtWibTime(isoOrDate: string | Date | number | null | undefined, includeDate = false): string {
   if (!isoOrDate) return "—";
-  const d = new Date(isoOrDate);
+  const d =
+    typeof isoOrDate === "number"
+      ? new Date(isoOrDate < 1e12 ? isoOrDate * 1000 : isoOrDate)
+      : new Date(isoOrDate);
   if (Number.isNaN(d.getTime())) return "—";
   const fmt = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Jakarta",
