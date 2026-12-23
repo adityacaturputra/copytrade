@@ -279,7 +279,7 @@ export function renderDailyReportHtml(data: ReportPayload): string {
         <div class="market-head">
           <div>
             <h2>${esc(m.symbol)}</h2>
-            <span class="muted">${esc(m.source)} · Funding: <b>${deriv?.fundingRatePct ?? "—"}%</b> (${esc(deriv?.crowdingHint ?? "—")}) · OI: <b>$${deriv?.openInterestValueUsd ? fmtNum(deriv.openInterestValueUsd / 1e9, 2) + "B" : "—"}</b></span>
+            <span class="muted">${esc(m.source)} · Funding: <b>${deriv?.fundingRatePct ?? "—"}%</b> (${esc(deriv?.crowdingHint ?? "—")}) · OI: <b>$${deriv?.openInterestValueUsd ? (deriv.openInterestValueUsd >= 1e9 ? fmtNum(deriv.openInterestValueUsd / 1e9, 2) + "B" : fmtNum(deriv.openInterestValueUsd / 1e6, 0) + "M") : "—"}</b></span>
           </div>
           <div class="price-box">
             <div class="price">$${fmtNum(m.tickerPrice, m.tickerPrice > 1000 ? 1 : 2)}</div>

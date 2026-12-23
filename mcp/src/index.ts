@@ -556,10 +556,11 @@ function getWibParts() {
 async function buildLiveReportHtml(): Promise<{ html: string; savedPath: string }> {
   const memory = readMemorySnapshot(memoryDir);
   const live = await loadLiveBriefingSnapshot({ signalLimit: 10, logLimit: 10 });
-  const macro = (await loadMacroContext(["BTCUSDT", "ETHUSDT"])) as ReportPayload["macro"];
-  const [btcSnap, ethSnap] = await Promise.all([
+  const macro = (await loadMacroContext(["BTCUSDT", "ETHUSDT", "XAUTUSDT"])) as ReportPayload["macro"];
+  const [btcSnap, ethSnap, xautSnap] = await Promise.all([
     loadMarketSnapshot({ symbol: "BTCUSDT" }),
     loadMarketSnapshot({ symbol: "ETHUSDT" }),
+    loadMarketSnapshot({ symbol: "XAUTUSDT" }),
   ]);
 
   const activeAccounts = ((live.accounts as Array<{ id: string; name: string; isActive: boolean }>) ?? []).filter(
@@ -597,6 +598,7 @@ async function buildLiveReportHtml(): Promise<{ html: string; savedPath: string 
     markets: [
       btcSnap as unknown as ReportPayload["markets"][number],
       ethSnap as unknown as ReportPayload["markets"][number],
+      xautSnap as unknown as ReportPayload["markets"][number],
     ],
     watchlistMarkdown: memory.watchlist ?? "",
     activePlans: memory.activePlans,
