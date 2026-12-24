@@ -58,6 +58,13 @@ export function DashboardHeader(props: {
 
           <div className="flex items-center gap-1.5 sm:gap-3">
             <a
+              href="/report"
+              className="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm transition flex items-center gap-1"
+            >
+              📊 <span className="hidden sm:inline">Report</span>
+            </a>
+
+            <a
               href="/agent"
               className="bg-purple-700 hover:bg-purple-600 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm transition flex items-center gap-1"
             >
