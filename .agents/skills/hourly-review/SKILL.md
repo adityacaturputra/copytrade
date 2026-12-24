@@ -65,6 +65,7 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
      - Never open a trade without a physical Stop Loss. Never widen SL away from entry.
    - For newly closed positions, follow `.agents/skills/close-trade-eval/SKILL.md`.
 
-6. **Guardrails:**
-   - Only modify files inside `memory/`. Never edit `shared/`, `server/`, or `client/`.
+6. **Sync & Guardrails:**
+   - **Real event sync (VM ↔ GitHub ↔ VPS):** When `memory/` changes on a real event (never on `NO-OP`), sync plans/journal/lessons to the VPS via MCP (`upsert_position_plan`, `archive_closed_trade`, `append_lesson_learned`), then `git add memory/` + commit (`chore(memory): ...`) + `git push origin main`. (Note: no `update_watchlist` MCP tool exists yet — `memory/watchlist.md` currently syncs via GitHub → VPS pull.)
+   - Only modify files inside `memory/`. Never edit or auto-commit `shared/`, `server/`, `client/`, or `mcp/` during automated reviews.
    - Never write secrets, API keys, passwords, or tokens into any file or commit message.
