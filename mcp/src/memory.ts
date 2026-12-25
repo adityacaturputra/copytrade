@@ -105,3 +105,64 @@ export function appendLessonLearned(params: {
   }
   return {};
 }
+
+export interface WatchlistItem {
+  symbolBias: string;
+  source: string;
+  status: string;
+  trigger: string;
+  invalidation: string;
+  expireAt: string;
+}
+
+const DEFAULT_WATCHLIST_HEADER = [
+  "# Active Watchlist (Pre-Trade / Menunggu Konfirmasi)",
+  "",
+  "> **Aturan:** Maksimal **3 kandidat aktif** agar tetap fokus dan anti-bloat.",
+  "> - Hanya ubah file ini saat ada **kandidat baru**, **perubahan fase** (mis. *menunggu IDM sweep* → *swept, waiting H1 close*), atau **expired/dibatalkan**.",
+  "> - **Wajib TTL:** Setiap kandidat wajib punya batas waktu (`expireAt`, mis. 4–6 jam). Jika lewat dan tidak confirm → hapus dari tabel.",
+  "> - Begitu posisi benar-benar terbuka, pindahkan konteksnya ke `memory/plans/<position_id>.md`.",
+  "",
+  "| Symbol / Bias | Sumber | Status / Fase | If–Then Trigger | Invalidation | Expire (WIB) |",
+  "| :--- | :--- | :--- | :--- | :--- | :--- |",
+].join("\n");
+
+function sanitizeWatchlistCell(value: string, field: string): string {
+  const cleaned = value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
+  if (!cleaned) {
+    throw new Error(`Watchlist item field cannot be empty: ${field}`);
+  }
+  return cleaned;
+}
+
+export function updateWatchlist(
+  memoryDir: string,
+  items: WatchlistItem[],
+): { path: string; count: number } {
+  if (items.length > 3) {
+    throw new Error("Watchlist cannot exceed 3 active items.");
+  }
+
+  fs.mkdirSync(memoryDir, { recursive: true });
+  const filePath = path.join(memoryDir, "watchlist.md");
+  const current = safeRead(filePath);
+
+  let header = DEFAULT_WATCHLIST_HEADER;
+  const lines = current.split(/\r?\n/);
+  const sepIndex = lines.findIndex((line) => /^\|\s*:?---/.test(line.trim()));
+  if (sepIndex > 0 && lines[sepIndex - 1]?.includes("Symbol / Bias")) {
+    header = lines.slice(0, sepIndex + 1).join("\n");
+  }
+
+  const rows =
+    items.length === 0
+      ? ["| *(kosong)* | — | — | — | — | — |"]
+      : items.map(
+          (item) =>
+            `| ${sanitizeWatchlistCell(item.symbolBias, "symbolBias")} | ${sanitizeWatchlistCell(item.source, "source")} | ${sanitizeWatchlistCell(item.status, "status")} | ${sanitizeWatchlistCell(item.trigger, "trigger")} | ${sanitizeWatchlistCell(item.invalidation, "invalidation")} | ${sanitizeWatchlistCell(item.expireAt, "expireAt")} |`,
+        );
+
+  fs.writeFileSync(filePath, `${header}\n${rows.join("\n")}\n`, "utf8");
+  return { path: filePath, count: items.length };
+}
+

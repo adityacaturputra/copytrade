@@ -6,7 +6,7 @@ import { isDemoAccountRecord } from "./actions";
 import { buildPortfolioContext } from "./data";
 import { validateOpenOrder, validateSlNotWidened } from "./guardrails";
 import { calcMacd, calcRsi14, calcStochastic14_3_3 } from "./market";
-import { upsertPositionPlan } from "./memory";
+import { updateWatchlist, upsertPositionPlan } from "./memory";
 
 describe("copytrade-mcp guardrails", () => {
   it("allows tightening LONG stop loss and rejects widening it", () => {
@@ -116,6 +116,41 @@ describe("copytrade-mcp guardrails", () => {
         "# Plan\n- **Counter-Thesis:** Break below H4 OB invalidates setup.",
       );
       expect(fs.existsSync(saved.path)).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("updates watchlist.md cleanly and enforces max 3 active items", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-watchlist-"));
+    try {
+      const sampleItem = (sym: string) => ({
+        symbolBias: `${sym} / Short`,
+        source: "Autonomous Scan",
+        status: "Waiting sweep",
+        trigger: "Sweep high + H1 CHoCH",
+        invalidation: "H4 close above high",
+        expireAt: "2026-12-25 18:00 WIB",
+      });
+
+      expect(() =>
+        updateWatchlist(tmpDir, [
+          sampleItem("BTCUSDT"),
+          sampleItem("ETHUSDT"),
+          sampleItem("XAUTUSDT"),
+          sampleItem("SOLUSDT"),
+        ]),
+      ).toThrow(/exceed 3/i);
+
+      const res = updateWatchlist(tmpDir, [sampleItem("BTCUSDT"), sampleItem("ETHUSDT")]);
+      expect(res.count).toBe(2);
+      const written = fs.readFileSync(res.path, "utf8");
+      expect(written).toContain("BTCUSDT / Short");
+      expect(written).toContain("ETHUSDT / Short");
+
+      const cleared = updateWatchlist(tmpDir, []);
+      expect(cleared.count).toBe(0);
+      expect(fs.readFileSync(cleared.path, "utf8")).toContain("*(kosong)*");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

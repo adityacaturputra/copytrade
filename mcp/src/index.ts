@@ -25,7 +25,9 @@ import {
   archiveClosedTrade,
   readMemorySnapshot,
   resolveMemoryDir,
+  updateWatchlist,
   upsertPositionPlan,
+  type WatchlistItem,
 } from "./memory";
 
 // Load repo root .env without overriding existing process env vars
@@ -103,6 +105,33 @@ const TOOL_DEFINITIONS = [
         tag: { type: "string" },
         rootCause: { type: "string" },
         rule: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "update_watchlist",
+    description:
+      "Replace active pre-trade candidates in memory/watchlist.md (enforces max 3 active items with TTL; pass empty array to clear).",
+    inputSchema: {
+      type: "object",
+      required: ["items"],
+      properties: {
+        items: {
+          type: "array",
+          maxItems: 3,
+          items: {
+            type: "object",
+            required: ["symbolBias", "source", "status", "trigger", "invalidation", "expireAt"],
+            properties: {
+              symbolBias: { type: "string" },
+              source: { type: "string" },
+              status: { type: "string" },
+              trigger: { type: "string" },
+              invalidation: { type: "string" },
+              expireAt: { type: "string", description: "WIB expiry timestamp, e.g. 2026-12-25 18:00 WIB" },
+            },
+          },
+        },
       },
     },
   },
@@ -367,6 +396,31 @@ function createMcpServer(): Server {
         return textResult({
           success: true,
           ...appendLessonLearned({ memoryDir, date, tag, rootCause, rule }),
+        });
+      }
+
+      case "update_watchlist": {
+        if (isTradingPaused(memoryDir)) return textResult("PAUSED");
+        if (!Array.isArray(args.items)) {
+          throw new Error("Invalid or missing array parameter: items");
+        }
+        const items: WatchlistItem[] = args.items.map((raw, idx) => {
+          if (!raw || typeof raw !== "object") {
+            throw new Error(`Invalid watchlist item at index ${idx}`);
+          }
+          const rec = raw as Record<string, unknown>;
+          return {
+            symbolBias: asString(rec.symbolBias, `items[${idx}].symbolBias`),
+            source: asString(rec.source, `items[${idx}].source`),
+            status: asString(rec.status, `items[${idx}].status`),
+            trigger: asString(rec.trigger, `items[${idx}].trigger`),
+            invalidation: asString(rec.invalidation, `items[${idx}].invalidation`),
+            expireAt: asString(rec.expireAt, `items[${idx}].expireAt`),
+          };
+        });
+        return textResult({
+          success: true,
+          ...updateWatchlist(memoryDir, items),
         });
       }
 
