@@ -24,7 +24,7 @@ Vendor-neutral always-on rules for all AI agents working on `copytrade`. Core pr
 | :--- | :--- | :--- |
 | `.agents/skills/` | On-demand procedures (`SKILL.md`, progressive disclosure) | Static (human/compound-updated) |
 | `.mcp/` | MCP server declarations & env placeholders (no secrets) | Static |
-| `mcp/` | Deterministic MCP server (`16` tools, `stdio` + HTTP Bearer, `/report`) | App code |
+| `mcp/` | Deterministic MCP server (`17` tools, `stdio` + HTTP Bearer, `/report`) | App code |
 | `memory/` | Live trading state (`trading-style`, `watchlist`, `plans/`, `journal/`, `lessons-learned`) | Dynamic (on real events) |
 | `reports/` | Generated dark-mode HTML reports (gitignored) | Generated |
 | `.temp/` | Scratch files & session handover docs (gitignored) | Temporary |
