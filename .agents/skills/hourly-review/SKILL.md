@@ -67,5 +67,6 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
 
 6. **Sync & Guardrails:**
    - **Real event sync (VM ↔ GitHub ↔ VPS):** When `memory/` changes on a real event (never on `NO-OP`), sync plans/journal/lessons to the VPS via MCP (`upsert_position_plan`, `archive_closed_trade`, `append_lesson_learned`), then `git add memory/` + commit (`chore(memory): ...`) + `git push origin main`. (Note: no `update_watchlist` MCP tool exists yet — `memory/watchlist.md` currently syncs via GitHub → VPS pull.)
+   - **Fresh-VM Git Push Retry:** Always complete the VPS MCP sync **before** `git push`; if `git push origin main` hits a transient `HTTP 403` / RPC disconnect in a fresh VM, run `gh api user >/dev/null && sleep 3` to warm up the proxy token exchange and retry once before reporting an unpushed commit.
    - Only modify files inside `memory/`. Never edit or auto-commit `shared/`, `server/`, `client/`, or `mcp/` during automated reviews.
    - Never write secrets, API keys, passwords, or tokens into any file or commit message.
