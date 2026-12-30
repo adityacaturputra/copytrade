@@ -26,3 +26,4 @@ Use when an active position in `memory/plans/<position_id>.md` has closed.
 4. **Guardrails:**
    - Only modify files inside `memory/`.
    - Never record API keys, passwords, tokens, or personal credentials.
+   - Sync to GitHub via `hourly-review/SKILL.md` Step 6 (use `gh api` `PUT` for the new journal file and `DELETE` for the removed `memory/plans/<position_id>.md` if `git push` hits proxy `HTTP 403`).
