@@ -66,7 +66,46 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
    - For newly closed positions, follow `.agents/skills/close-trade-eval/SKILL.md`.
 
 6. **Sync & Guardrails:**
-   - **Real event sync (VM ↔ GitHub ↔ VPS):** When `memory/` changes on a real event (never on `NO-OP`), sync to the VPS via MCP (`upsert_position_plan`, `archive_closed_trade`, `append_lesson_learned`, `update_watchlist`), then `git add memory/` + commit (`chore(memory): ...`) + `git -c http.version=HTTP/1.1 push origin main`. (If `update_watchlist` returns `Unknown tool` before VPS restart, fall back to GitHub → VPS pull.)
-   - **Fresh-VM Git Push (HTTP/1.1 & `gh api` Fallback):** Always complete the VPS MCP sync **before** pushing to GitHub; in Remote VMs, `git` (`POST /git-receive-pack`) can still fail with `HTTP 403` / `send-pack` disconnect at the credential proxy even with `git -c http.version=HTTP/1.1 push origin main`. If push fails, **do not ask for a raw PAT** — commit/sync the file directly via `gh api -X PUT repos/adityacaturputra/copytrade/contents/<path>` (base64 `content` + current blob `sha` + `branch: "main"`), then run `git fetch origin && git reset --hard origin/main`.
-   - Only modify files inside `memory/`. Never edit or auto-commit `shared/`, `server/`, `client/`, or `mcp/` during automated reviews.
-   - Never write secrets, API keys, passwords, or tokens into any file or commit message.
+   - **Real event sync (VM ↔ GitHub ↔ VPS):** When `memory/` changes on a real event (never on `NO-OP`), **always sync to the VPS via MCP first** (`upsert_position_plan`, `archive_closed_trade`, `append_lesson_learned`, `update_watchlist`), then sync the changed file(s) to GitHub `main`. (If `update_watchlist` returns `Unknown tool` before VPS restart, fall back to GitHub → VPS pull.)
+   - **Primary Push Method (try once):**
+     ```bash
+     git add memory/ && git commit -m "chore(memory): <ringkasan>"
+     gh auth status >/dev/null 2>&1 && git -c http.version=HTTP/1.1 push origin main
+     ```
+   - **Fallback Saat `git push` Gagal (`HTTP 403` / `send-pack: unexpected disconnect`):**
+     - **Akar masalah (terverifikasi 2026-12-30):** Plugin GitHub di Remote VM **sudah punya izin `push: true` / `admin: true`**, tetapi credential proxy memutus `POST /git-receive-pack` pada `git push` (bahkan dengan `HTTP/1.1` maupun setelah retry `git fetch`). **Jangan minta/pakai PAT manual** — gunakan GitHub REST API via `gh api` (terbukti tembus langsung).
+     - **Cara 1 — Create/Update File via `gh api` Contents API (Recommended, tanpa PAT tambahan):**
+       ```bash
+       python3 -c '
+       import base64, json, subprocess
+
+       path = "memory/watchlist.md"  # ganti dengan file yang diubah
+       msg = "chore(memory): <ringkasan>"
+       meta_res = subprocess.run(["gh", "api", f"repos/adityacaturputra/copytrade/contents/{path}"], text=True, capture_output=True)
+       payload = {
+           "message": msg,
+           "content": base64.b64encode(open(path, "rb").read()).decode("ascii"),
+           "branch": "main",
+       }
+       if meta_res.returncode == 0:  # sertakan sha jika file sudah ada (update)
+           payload["sha"] = json.loads(meta_res.stdout)["sha"]
+       res = subprocess.run(
+           ["gh", "api", "-X", "PUT", f"repos/adityacaturputra/copytrade/contents/{path}", "--input", "-"],
+           input=json.dumps(payload), text=True, capture_output=True,
+       )
+       assert res.returncode == 0, res.stderr
+       print("PUSHED:", json.loads(res.stdout)["commit"]["sha"][:7])
+       '
+       git fetch origin && git reset --hard origin/main
+       ```
+     - **Cara 2 — Hapus File via `gh api` (mis. arsip `memory/plans/<id>.md` setelah dipindah ke `journal/`):**
+       Kirim `DELETE repos/adityacaturputra/copytrade/contents/<path>` dengan JSON `{"message": "...", "sha": "<blob_sha>", "branch": "main"}` lalu `git fetch origin && git reset --hard origin/main`.
+     - **Cara 3 — Cek Diagnosis (jika `gh api` juga gagal):**
+       - Jalankan `gh api repos/adityacaturputra/copytrade --jq '{default_branch, permissions}'` untuk memastikan `permissions.push == true`.
+       - Jika `gh api` mengembalikan `401`/`Bad credentials` atau tidak login, minta user reconnect plugin GitHub (jangan jalankan `gh auth login` interaktif di VM).
+       - Jika **hanya** `git push` yang `403` tapi `gh api` `200`, langsung gunakan **Cara 1 / 2** di atas.
+   - **Keamanan & Guardrails:**
+     - **Jangan pernah** menulis/meminta raw PAT di chat atau file repo. Plugin GitHub bawaan sudah aman untuk `gh api`.
+     - **Jangan pernah** mencetak `GIT_CURL_VERBOSE=1`, token, API key, atau isi `.env*`.
+     - Only modify files inside `memory/`. Never edit or auto-commit `shared/`, `server/`, `client/`, or `mcp/` during automated reviews.
+
