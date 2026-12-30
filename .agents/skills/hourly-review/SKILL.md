@@ -100,10 +100,13 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
        ```
      - **Cara 2 — Hapus File via `gh api` (mis. arsip `memory/plans/<id>.md` setelah dipindah ke `journal/`):**
        Kirim `DELETE repos/adityacaturputra/copytrade/contents/<path>` dengan JSON `{"message": "...", "sha": "<blob_sha>", "branch": "main"}` lalu `git fetch origin && git reset --hard origin/main`.
-     - **Cara 3 — Cek Diagnosis (jika `gh api` juga gagal):**
+     - **Cara 3 — Multi-File Atomic Commit via `gh api` Git Data API (jika `PUT` satu per satu kurang cocok / butuh 1 commit bersih):**
+       Buat blob (`POST /git/blobs`), ambil base tree (`GET /git/ref/heads/main` → `GET /git/commits/<sha>`), buat tree baru (`POST /git/trees` dengan `base_tree`), buat commit (`POST /git/commits`), lalu update ref (`PATCH /git/refs/heads/main`). Akhiri dengan `git fetch origin && git reset --hard origin/main`.
+     - **Cara 4 — Cek Diagnosis (jika `gh api` juga gagal):**
        - Jalankan `gh api repos/adityacaturputra/copytrade --jq '{default_branch, permissions}'` untuk memastikan `permissions.push == true`.
        - Jika `gh api` mengembalikan `401`/`Bad credentials` atau tidak login, minta user reconnect plugin GitHub (jangan jalankan `gh auth login` interaktif di VM).
-       - Jika **hanya** `git push` yang `403` tapi `gh api` `200`, langsung gunakan **Cara 1 / 2** di atas.
+       - Jika **hanya** `git push` yang `403` tapi `gh api` `200`, langsung gunakan **Cara 1 / 2 / 3** di atas.
+     - **Aturan Wajib (Next Thread):** Jangan berhenti di error pertama atau bilang "tidak bisa push". Coba semua opsi aman secara berurutan (**Primary `HTTP/1.1` → Cara 1 → Cara 2 → Cara 3 → Cara 4**) sampai berhasil; jika menemukan cara kerja baru, **langsung catat kembali di file `.md` ini**.
    - **Keamanan & Guardrails:**
      - **Jangan pernah** menulis/meminta raw PAT di chat atau file repo. Plugin GitHub bawaan sudah aman untuk `gh api`.
      - **Jangan pernah** mencetak `GIT_CURL_VERBOSE=1`, token, API key, atau isi `.env*`.
