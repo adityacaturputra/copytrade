@@ -67,6 +67,6 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
 
 6. **Sync & Guardrails:**
    - **Real event sync (VM ↔ GitHub ↔ VPS):** When `memory/` changes on a real event (never on `NO-OP`), sync to the VPS via MCP (`upsert_position_plan`, `archive_closed_trade`, `append_lesson_learned`, `update_watchlist`), then `git add memory/` + commit (`chore(memory): ...`) + `git push origin main`. (If `update_watchlist` returns `Unknown tool` before VPS restart, fall back to GitHub → VPS pull.)
-   - **Fresh-VM Git Push Retry:** Always complete the VPS MCP sync **before** `git push`; in a fresh VM, warm up the proxy token exchange first (`gh auth status >/dev/null 2>&1 && gh api user >/dev/null && sleep 5`), and if `git push origin main` still hits a transient `HTTP 403` / RPC disconnect, run `git fetch origin && sleep 5` and retry once before reporting an unpushed commit.
+   - **Fresh-VM Git Push (HTTP/1.1 Proxy Fix):** Always complete the VPS MCP sync **before** `git push`; in Remote VMs, `git` over HTTP/2 can fail `POST /git-receive-pack` with `HTTP 403` / `send-pack` disconnect at the credential proxy — always push with `git -c http.version=HTTP/1.1 push origin main` (warm up with `gh auth status >/dev/null 2>&1` if needed, and retry once after `git fetch origin && sleep 3` before reporting an unpushed commit).
    - Only modify files inside `memory/`. Never edit or auto-commit `shared/`, `server/`, `client/`, or `mcp/` during automated reviews.
    - Never write secrets, API keys, passwords, or tokens into any file or commit message.
