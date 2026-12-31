@@ -63,6 +63,8 @@ Default mode: **`DEMO_LIVE` (Tahap B — Demo accounts ONLY)** — `ALLOW_REAL_A
      - Only call `place_order` / `update_sl_tp` / `close_position` / `cancel_order` on **Demo** accounts when the **Hard Gate** passes and the 5-point confluence score in `memory/trading-style.md` is **Tier A (`4–5/5`, `1.0×` risk)** or **Tier B (`3/5`, `0.5×` risk)**, after verifying `get_macro_context`, `get_market_snapshot`, and `calculate_position_size` (`meetsMinOrder: true`).
      - Also scan core focus pairs (`BTCUSDT`, `ETHUSDT`, `XAUTUSDT` — skip `XAUTUSDT` new entries on weekends) during the active London–NY session (`14:00–23:00 WIB`), even if no new Discord signal arrived.
      - Never open a trade without a physical Stop Loss. Never widen SL away from entry.
+     - **Bybit Proxy / MCP Timeout Gotcha (2026-12-31):** Jika `place_order` timeout (`curl: (28)`), **jangan langsung retry** — tunggu ~15–20s lalu cek `get_account_balance` (`totalBalance` / `unrealizedPnl` — saat propagasi singkat `openPositionsCount` bisa sempat `0` sebelum muncul) dan `get_open_orders`.
+     - **Bybit `update_sl_tp` `not modified` Gotcha (2026-12-31):** Jika SL sudah aktif di exchange lalu ingin memasang/mengubah `newTp`, `update_sl_tp` memanggil `trading-stop` lebih dulu dan gagal `not modified` bila `newSl === currentSl` — kencangkan `newSl` sebesar 1 tick (`tickSz`, searah profit/entry) agar `newTp` ikut terpasang.
    - For newly closed positions, follow `.agents/skills/close-trade-eval/SKILL.md`.
 
 6. **Sync & Guardrails:**
