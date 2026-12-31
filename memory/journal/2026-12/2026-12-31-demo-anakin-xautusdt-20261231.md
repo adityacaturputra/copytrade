@@ -23,3 +23,10 @@ Sweep low `3505.78` diikuti reli kuat `00:00Z` (`+46.28`) dapat berlanjut sebaga
 ## Revision Log
 - `2026-12-31 15:07 WIB`: Posisi SHORT dibuka via Market (`3550.55`, `0.559 XAUT`, `60×`, `isolated`). `place_order` sempat timeout HTTP `60s`, terverifikasi live via `get_account_balance` dengan SL fisik `3574.00` (`af7a9bac-ad08-451f-bdf1-fabd07fc6836`).
 - `2026-12-31 15:12 WIB`: TP fisik `3506.50` (`644f8c27-ecf9-4aaf-879a-b5c908fb88e8`) terpasang via `update_sl_tp` (SL dikencangkan 1 tick ke `3573.99` agar tidak terkena `not modified`).
+
+- `2026-12-31 21:05–22:02 WIB` (`14:00Z–15:02Z`): SL fisik `3573.99` tersentuh saat candle H1 `14:00Z` menembus hingga `3578.73` (`tickerPrice 3576.42`, `openPositionsCount: 0`). Saldo `Anakin - Bybit - Demo` turun dari `$129.1252` menjadi `$113.4416 USDT`. Order TP yatim `644f8c27-ecf9-4aaf-879a-b5c908fb88e8` (`3506.50`, `Untriggered`) dibatalkan via `cancel_order` (`openOrders: []`).
+
+## Evaluasi Penutupan
+- **Hasil:** Net PnL `-$15.68` (`$129.1252` → `$113.4416 USDT`; gross SL hit `-$13.10` di `3573.99`, ditambah `~$2.58` fee taker & funding) · **`-1.00R`** (SL price; net `-1.20R`).
+- **Kepatuhan `trading-style.md`:** `Ya` — Hard Gate (SL fisik, invalidation, Counter-Thesis, close H1) dan manajemen risiko terpenuhi; tidak memperlebar SL saat harga menembus `3569.99`.
+- **Apakah `Counter-Thesis` terjadi?** `Ya` — Pembeli merebut kembali `3563.77` dan menembus swing high `3569.99` pada sesi NY (`14:00Z`, high `3578.73`), memicu SL `3573.99`.
