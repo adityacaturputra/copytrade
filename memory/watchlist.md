@@ -7,5 +7,4 @@
 
 | Symbol / Bias | Sumber | Status / Fase | If–Then Trigger | Invalidation | Expire (WIB) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| XRPUSDT / LONG (butuh CHoCH) | Discord `dreimanntrader` (`msg 1588162638766940200`, `18:51 WIB`) | Wick H1 `14:00Z` menyentuh batas atas POI `0.7476` (close `0.7510`); tunggu sweep/hold `0.7395–0.7500` & H1 bullish CHoCH | Masuk `0.7395–0.7500` + sweep/hold `0.7390` + H1 bullish CHoCH close (`SL < 0.7340`) | H1/H4 close `< 0.7348` atau tidak confirm hingga expire | `2027-01-01 02:00 WIB` |
-| BTCUSDT / LONG | Autonomous Core Scan (`19:07 WIB`) | Wick H1 `14:00Z` retest zona `50000–50680` (low `50433.3`, close bearish `50712.8`); tunggu M15 rejection + H1 bullish close | Hold `50000–50680` + M15 rejection + H1 bullish close (`SL < 49500`) | H4 close `< 49800` (gagal bertahan di atas breakout base) | `2027-01-01 02:00 WIB` |
+| XRPUSDT / LONG (butuh CHoCH) | Discord `dreimanntrader` (`msg 1588162638766940200`, `18:51 WIB`) | H1 `15:00Z` & H4 `12:00Z` tutup bearish di `0.7439` (low `0.7425`, masuk POI `0.7395–0.7500`); masih tunggu sweep `0.7390` & H1 bullish CHoCH | Masuk `0.7395–0.7500` + sweep/hold `0.7390` + H1 bullish CHoCH close (`SL < 0.7340`) | H1/H4 close `< 0.7348` atau tidak confirm hingga expire | `2027-01-01 02:00 WIB` |
